@@ -1,17 +1,27 @@
 using FitnesAppka.Views;
+using Microsoft.EntityFrameworkCore;
 
 namespace FitnesAppka;
 
 public partial class App : Application
 {
-    readonly MainPage _strona;
+    public App() => InitializeComponent();
 
-    public App(MainPage strona)
+    protected override Window CreateWindow(IActivationState? activationState)
     {
-        InitializeComponent();
-        _strona = strona;
-    }
+        using (var db = Miejsca.Baza())
+            db.Database.Migrate();
 
-    protected override Window CreateWindow(IActivationState? activationState) =>
-        new Window(new NavigationPage(_strona));
+        var zakladki = new TabBar();
+        foreach (var (tytul, strona) in new (string, Page)[]
+                 {
+                     ("Start", new StartPage()), ("Wykresy", new WykresyPage()), ("Obwody", new ObwodyPage()),
+                     ("Zdjęcia", new ZdjeciaPage()), ("Kopia", new KopiaPage()),
+                 })
+            zakladki.Items.Add(new ShellContent { Title = tytul, Content = strona });
+
+        var shell = new Shell();
+        shell.Items.Add(zakladki);
+        return new Window(shell);
+    }
 }

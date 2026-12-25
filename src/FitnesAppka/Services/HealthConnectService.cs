@@ -8,56 +8,53 @@ using Java.Time;
 
 namespace FitnesAppka.Services;
 
+/// <summary>Zgody Health Connect jako uprawnienia Androida (Android 14+).</summary>
+public class ZgodyZdrowia : Permissions.BasePlatformPermission
+{
+    public const string Masa = "android.permission.health.READ_WEIGHT";
+    public const string Tluszcz = "android.permission.health.READ_BODY_FAT";
+    public const string Historia = "android.permission.health.READ_HEALTH_DATA_HISTORY";
+
+    public override (string androidPermission, bool isRuntime)[] RequiredPermissions =>
+        new[] { (Masa, true), (Tluszcz, true), (Historia, true) };
+}
+
 /// <summary>Odczyt masy i tłuszczu z Health Connect (dane zapisuje Renpho Health).</summary>
 public static class HealthConnectService
 {
-    const string PakietHealthConnect = "com.google.android.apps.healthdata";
-    const string ActionZarzadzajZgodami = "android.health.connect.action.MANAGE_HEALTH_PERMISSIONS";
-    const long OknoMs = Scalanie.OknoSekund * 1000L;
+    public static bool Dostepny() =>
+        HealthConnectClient.Companion.GetSdkStatus(Platform.AppContext) == HealthConnectClient.SdkAvailable;
 
-    /// <summary>Status SDK: 1 = dostępny. Inne wartości = brak lub wymagana aktualizacja aplikacji Health Connect.</summary>
-    public static int Status() =>
-        HealthConnectClient.Companion.GetSdkStatus(Platform.AppContext, PakietHealthConnect);
+    public static bool Nadana(string zgoda) =>
+        Platform.AppContext.CheckSelfPermission(zgoda) == Android.Content.PM.Permission.Granted;
 
-    /// <summary>Otwiera ekran Health Connect z zgodami tej aplikacji.</summary>
-    public static void OtworzZgody()
-    {
-        var ctx = Platform.AppContext;
-        var intent = new Android.Content.Intent(ActionZarzadzajZgodami);
-        intent.PutExtra(Android.Content.Intent.ExtraPackageName, ctx.PackageName);
-        intent.AddFlags(Android.Content.ActivityFlags.NewTask);
-        ctx.StartActivity(intent);
-    }
+    public static Task PoprosOZgodyAsync() => Permissions.RequestAsync<ZgodyZdrowia>();
 
-    /// <summary>Czyta masę i tłuszcz z ostatnich <paramref name="dniWstecz"/> dni. Tłuszcz paruje z masą po czasie (≤60 s).</summary>
-    public static async Task<List<Pomiar>> OdczytajAsync(int dniWstecz)
+    /// <summary>Czyta masę i tłuszcz. Bez zgody na historię Health Connect daje tylko ok. 30 dni.</summary>
+    public static async Task<List<Pomiar>> OdczytajAsync()
     {
         var client = HealthConnectClient.Companion.GetOrCreate(Platform.AppContext);
-        var terazMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var odMs = DateTimeOffset.UtcNow.AddDays(-dniWstecz).ToUnixTimeMilliseconds();
+        var teraz = DateTimeOffset.UtcNow;
+        var od = teraz.AddDays(Nadana(ZgodyZdrowia.Historia) ? -3650 : -30);
         var zakres = TimeRangeFilter.Between(
-            Instant.OfEpochMilli(odMs), Instant.OfEpochMilli(terazMs));
+            Instant.OfEpochMilli(od.ToUnixTimeMilliseconds())!,
+            Instant.OfEpochMilli(teraz.ToUnixTimeMilliseconds())!);
 
         var masy = await CzytajAsync(client, Java.Lang.Class.FromType(typeof(WeightRecord)), zakres);
-        var tluszcze = await CzytajAsync(client, Java.Lang.Class.FromType(typeof(BodyFatRecord)), zakres);
+        var wynik = masy.OfType<WeightRecord>()
+            .Select(r => new Pomiar { Czas = CzasLokalny(r.Time), MasaKg = Math.Round(r.Weight.Kilograms, 2), Zrodlo = "HC" })
+            .ToList();
 
-        var wynik = new List<Pomiar>();
-        foreach (var r in masy.OfType<WeightRecord>())
+        if (Nadana(ZgodyZdrowia.Tluszcz))
         {
-            wynik.Add(new Pomiar
+            var tluszcze = await CzytajAsync(client, Java.Lang.Class.FromType(typeof(BodyFatRecord)), zakres);
+            foreach (var t in tluszcze.OfType<BodyFatRecord>())
             {
-                Czas = CzasLokalny(r.Time),
-                MasaKg = r.Weight.Kilograms,
-                Zrodlo = "HC",
-            });
-        }
-        // Tłuszcz bez masy w tym samym oknie czasowym nie tworzy pomiaru: waga zawsze podaje masę.
-        foreach (var t in tluszcze.OfType<BodyFatRecord>())
-        {
-            var czas = CzasLokalny(t.Time);
-            var para = wynik.FirstOrDefault(p => Math.Abs((p.Czas - czas).TotalSeconds) <= Scalanie.OknoSekund);
-            if (para is not null)
-                para.TluszczProc = t.Percentage.Value;
+                var czas = CzasLokalny(t.Time);
+                var para = wynik.FirstOrDefault(p => Math.Abs((p.Czas - czas).TotalSeconds) <= Scalanie.OknoSekund);
+                if (para is not null)
+                    para.TluszczProc = Math.Round(t.Percentage.Value, 1);
+            }
         }
         return wynik;
     }
@@ -72,15 +69,17 @@ public static class HealthConnectService
         string? strona = null;
         do
         {
-            var kotlinClass = Kotlin.Jvm.JvmClassMappingKt.GetKotlinClass(typ);
-            var zadanie = new ReadRecordsRequest(kotlinClass, zakres, new List<AndroidX.Health.Connect.Client.Records.Metadata.DataOrigin>(), true, 1000, strona);
+            var zadanie = new ReadRecordsRequest(
+                Kotlin.Jvm.JvmClassMappingKt.GetKotlinClass(typ), zakres,
+                new List<AndroidX.Health.Connect.Client.Records.Metadata.DataOrigin>(), true, 1000, strona);
             var kont = new Kontynuacja();
             var surowy = client.ReadRecords(zadanie, kont);
-            var odp = surowy as ReadRecordsResponse ?? (ReadRecordsResponse)await kont.Zadanie;
+            var odp = surowy as ReadRecordsResponse
+                      ?? (ReadRecordsResponse)await kont.Zadanie.WaitAsync(TimeSpan.FromSeconds(30));
 
             lista.AddRange(odp.Records.Cast<Java.Lang.Object>());
             strona = odp.PageToken;
-        } while (strona is not null);
+        } while (!string.IsNullOrEmpty(strona));
         return lista;
     }
 }
@@ -88,16 +87,15 @@ public static class HealthConnectService
 /// <summary>Kontynuacja dla funkcji suspend z Kotlina. Wynik przychodzi przez ResumeWith.</summary>
 sealed class Kontynuacja : Java.Lang.Object, Kotlin.Coroutines.IContinuation
 {
-    readonly TaskCompletionSource<Java.Lang.Object> _zrodlo = new();
+    readonly TaskCompletionSource<Java.Lang.Object> _zrodlo = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public Task<Java.Lang.Object> Zadanie => _zrodlo.Task;
 
-    public Kotlin.Coroutines.ICoroutineContext Context =>
-        Kotlin.Coroutines.EmptyCoroutineContext.Instance;
+    public Kotlin.Coroutines.ICoroutineContext Context => Kotlin.Coroutines.EmptyCoroutineContext.Instance;
 
     public void ResumeWith(Java.Lang.Object? wynik)
     {
-        // Wynik sukcesu to sam obiekt; porażka to Result.Failure (nie ReadRecordsResponse).
+        // Sukces to sam obiekt odpowiedzi; porażka to opakowany Result.Failure.
         if (wynik is ReadRecordsResponse)
             _zrodlo.TrySetResult(wynik);
         else
