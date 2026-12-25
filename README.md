@@ -27,7 +27,7 @@ Pomiary w odstępie do 60 s są scalane.
 ```bash
 dotnet workload install maui-android
 dotnet test tests/FitnesAppka.Tests
-dotnet publish src/FitnesAppka -c Release -p:AndroidSdkDirectory=/ścieżka/do/android-sdk
+ANDROID_HOME=... KEYSTORE=... KEYSTORE_PASS_FILE=... scripts/build-apk.sh FitnesAppka.apk
 ```
 
 Klucz podpisujący nie jest w repozytorium. Aktualizacja zainstalowanej aplikacji wymaga tego samego klucza.

@@ -9,6 +9,19 @@ public partial class App : Application
 
     protected override Window CreateWindow(IActivationState? activationState)
     {
+        try { return Okno(); }
+        catch (Exception ex)
+        {
+            // Błąd startu ma być widoczny na ekranie, a nie zamykać aplikację.
+            return new Window(new ContentPage
+            {
+                Content = new ScrollView { Content = new Label { Text = $"Błąd startu:\n{ex}", Margin = 16 } },
+            });
+        }
+    }
+
+    static Window Okno()
+    {
         using (var db = Miejsca.Baza())
             db.Database.Migrate();
 

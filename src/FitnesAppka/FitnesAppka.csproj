@@ -10,12 +10,13 @@
     <Nullable>enable</Nullable>
     <ApplicationTitle>FitnesAppka</ApplicationTitle>
     <ApplicationId>com.example.fitnesappka</ApplicationId>
-    <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
-    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0.1</ApplicationDisplayVersion>
+    <ApplicationVersion>2</ApplicationVersion>
     <!-- Android 14+: Health Connect jest częścią systemu. -->
     <SupportedOSPlatformVersion>34.0</SupportedOSPlatformVersion>
     <AndroidPackageFormats>apk</AndroidPackageFormats>
-    <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
+    <FitnesRid Condition="'$(FitnesRid)' == ''">android-arm64</FitnesRid>
+    <RuntimeIdentifiers>$(FitnesRid)</RuntimeIdentifiers>
     <!-- Bez przycinania: EF Core i JSON używają refleksji. -->
     <PublishTrimmed>false</PublishTrimmed>
     <AndroidLinkMode>None</AndroidLinkMode>
