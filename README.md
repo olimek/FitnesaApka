@@ -8,11 +8,14 @@ C#, .NET 10 MAUI, SQLite (Entity Framework Core).
 
 | Ekran | Co robi |
 |---|---|
-| Start | ostatnia masa, talia, liczba zdjęć, synchronizacja Health Connect, import CSV, lista pomiarów; dotknięcie pomiaru pokazuje szacunki |
-| Wykresy | masa i obwody, zakresy 30/90/365 dni i wszystko, linia trendu, średnia 7 dni przy ≥ 3 pomiarach w tygodniu |
-| Obwody | talia, klatka, biodra, ramię, udo, łydka |
+| Start | ostatnia masa na taśmie między minimum, maksimum i celem, tempo na tydzień, synchronizacja Health Connect, ważenie ręczne, ostatnie ważenia; dalej historia i szczegóły z szacunkami |
+| Wykresy | masa i obwody, zakresy miesiąc / 3 miesiące / rok / całość, trend, tempo, odczyt pomiaru dotykiem |
+| Obwody | talia, klatka, biodra, ramię, udo, łydka; ustawianie na taśmie, zmiana od poprzedniego razu |
 | Zdjęcia | przód/bok/tył, półprzezroczysty szablon poprzedniego zdjęcia, samowyzwalacz 10 s, suwak przed/po |
-| Kopia | kopia ZIP (dane i zdjęcia), odtworzenie, eksport CSV, wzrost |
+| Więcej | cel, wzrost, Health Connect, import CSV, kopia ZIP i jej odtworzenie, eksport CSV |
+
+Trend to lokalna regresja liniowa z wagami Gaussa, liczona osobno dla okresów rozdzielonych przerwą ponad 30 dni.
+Tempo to mediana nachyleń (Theil–Sen) z ostatnich 42 dni; wymaga 3 dni z pomiarem w ciągu co najmniej 14 dni.
 
 Pomiary w odstępie do 60 s są scalane.
 
@@ -35,3 +38,5 @@ Klucz podpisujący nie jest w repozytorium. Aktualizacja zainstalowanej aplikacj
 ## Dane osobiste
 
 Repozytorium jest publiczne. Nie dodawaj pomiarów, zdjęć ani kopii (`.gitignore` blokuje CSV, ZIP, JPG).
+
+Krój pisma Barlow: licencja SIL OFL, plik `LICENSE-Barlow-OFL.txt`.

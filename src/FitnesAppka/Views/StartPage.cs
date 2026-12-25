@@ -1,130 +1,159 @@
 using FitnesAppka.Models;
 using FitnesAppka.Services;
+using FitnesAppka.Wyglad;
 using Microsoft.EntityFrameworkCore;
 
 namespace FitnesAppka.Views;
 
-/// <summary>Ekran główny: masa, talia, zdjęcia, synchronizacja i lista pomiarów.</summary>
-public class StartPage : ContentPage
+/// <summary>Ile ważę, w którą stronę to idzie, ile do celu i co zrobić teraz.</summary>
+public class StartPage : Strona
 {
-    readonly Label _masa = Ui.Tekst("—", 40, true);
-    readonly Label _masaOpis = Ui.Tekst("");
-    readonly Label _talia = Ui.Tekst("");
-    readonly Label _zdjecia = Ui.Tekst("");
-    readonly Label _status = Ui.Tekst("", 12);
-    readonly CollectionView _lista = new() { SelectionMode = SelectionMode.Single };
-    bool _synchronizuje;
+    const int StaryPomiarDni = 14;
 
-    public StartPage()
+    readonly VerticalStackLayout _tresc = new() { Padding = new Thickness(20, 0, 20, 32), Spacing = 0 };
+    readonly RefreshView _odswiezanie;
+    string? _komunikat;
+    bool _cichaZrobiona;
+
+    public StartPage() : base("Start")
     {
-        Title = "Start";
-        _lista.ItemTemplate = new DataTemplate(() =>
+        _odswiezanie = new RefreshView { Content = new ScrollView { Content = _tresc } }
+            .Barwa(RefreshView.RefreshColorProperty, Paleta.Akcja);
+        _odswiezanie.Refreshing += async (_, _) =>
         {
-            var l = new Label { Padding = new Thickness(4, 10) };
-            l.SetBinding(Label.TextProperty, nameof(Wiersz.Opis));
-            return l;
-        });
-        _lista.SelectionChanged += async (_, e) =>
-        {
-            if (e.CurrentSelection.FirstOrDefault() is not Wiersz w) return;
-            _lista.SelectedItem = null;
-            await Navigation.PushAsync(new SzacunkiPage(w.Pomiar));
+            await Ui.Bezpiecznie(() => SynchronizujAsync(pytaj: true));
+            _odswiezanie.IsRefreshing = false;
         };
+        Content = _odswiezanie;
+    }
 
-        var gora = new VerticalStackLayout
+    protected override async Task OdswiezAsync()
+    {
+        await RysujAsync();
+        // Raz na uruchomienie, po cichu: błąd nie może zasłonić danych.
+        if (_cichaZrobiona) return;
+        _cichaZrobiona = true;
+        try { if (Dane.MoznaCicho) await SynchronizujAsync(pytaj: false); }
+        catch (Exception ex) { _komunikat = $"Synchronizacja nie powiodła się: {ex.Message}"; await RysujAsync(); }
+    }
+
+    async Task SynchronizujAsync(bool pytaj)
+    {
+        _komunikat = await Dane.SynchronizujAsync(pytaj);
+        await RysujAsync();
+    }
+
+    async Task ImportujAsync()
+    {
+        _komunikat = await Dane.ImportCsvAsync() ?? _komunikat;
+        await RysujAsync();
+    }
+
+    async Task RysujAsync()
+    {
+        var pomiary = await Dane.PomiaryAsync();
+        var obwody = await Dane.ObwodyAsync();
+        List<Zdjecie> zdjecia;
+        using (var db = Miejsca.Baza())
+            zdjecia = await db.Zdjecia.AsNoTracking().OrderByDescending(z => z.Czas).ToListAsync();
+
+        _tresc.Children.Clear();
+        if (pomiary.Count == 0)
         {
-            Spacing = 4,
-            Children =
-            {
-                _masa, _masaOpis, _talia, _zdjecia,
-                Ui.Rzad(
-                    Ui.Przycisk("Synchronizuj", () => SynchronizujAsync(pros: true)),
-                    Ui.Przycisk("Import CSV", ImportAsync)),
-                _status,
-            },
+            _tresc.Add(Ui.Pusto("Zacznij od pierwszego pomiaru",
+                "Aplikacja pobiera masę z Renpho Health przez Health Connect. Starszą historię wczytasz z pliku CSV.",
+                Ui.Glowny("Synchronizuj z wagą", () => SynchronizujAsync(true)), Ui.Drugi("Importuj CSV", ImportujAsync),
+                Ui.Tekstowy("Dodaj pomiar ręcznie", () => Navigation.PushAsync(new WazeniePage(null)))));
+            if (_komunikat is not null) _tresc.Add(Ui.Opis(_komunikat));
+            return;
+        }
+
+        var teraz = pomiary[0];
+        var masa = Dane.Masa(pomiary);
+        var tempo = Trend.LiczTempo(masa);
+        bool stary = (DateTime.Today - teraz.Czas.Date).TotalDays > StaryPomiarDni;
+        var cel = Ustawienia.CelKg;
+
+        var liczba = Ui.Tekst($"{Zapis.Liczba(teraz.MasaKg)} kg", 68, Pismo.Liczby);
+        liczba.LineHeight = 0.95;
+        _tresc.Add(liczba);
+        _tresc.Add(Ui.Opis($"{Zapis.DataPelna(teraz.Czas)}, {Zapis.Temu(teraz.Czas)}", 16));
+        _tresc.Add(new TasmaPodglad(teraz.MasaKg, pomiary.Min(p => p.MasaKg), pomiary.Max(p => p.MasaKg), cel)
+            { Margin = new Thickness(-20, 14, -20, 14) });
+
+        _tresc.Add(Ui.Tekst(OpisTempa(tempo, stary), 19, Pismo.Srednie));
+        var dalej = OpisCelu(teraz.MasaKg, cel, tempo, stary);
+        if (dalej is not null) _tresc.Add(new ContentView { Content = Ui.Opis(dalej, 16), Padding = new Thickness(0, 4, 0, 0) });
+
+        var przyciski = new Grid
+        {
+            ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star) }, ColumnSpacing = 10, Margin = new Thickness(0, 20, 0, 0),
         };
-        var siatka = new Grid { Padding = 16, RowDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
-        siatka.Add(gora, 0, 0);
-        siatka.Add(_lista, 0, 1);
-        Content = siatka;
-    }
+        przyciski.Add(Ui.Glowny("Synchronizuj", () => SynchronizujAsync(true)), 0);
+        przyciski.Add(Ui.Drugi("Dodaj ręcznie", () => Navigation.PushAsync(new WazeniePage(teraz.MasaKg))), 1);
+        _tresc.Add(przyciski);
+        if (_komunikat is not null)
+            _tresc.Add(new ContentView { Content = Ui.Opis(_komunikat), Padding = new Thickness(0, 8, 0, 0) });
 
-    record Wiersz(Pomiar Pomiar, string Opis);
-
-    protected override async void OnAppearing()
-    {
-        base.OnAppearing();
-        try
+        var pierwszy = pomiary[^1];
+        var talia = Miara.Wszystkie[0].Seria(obwody);
+        var wiersze = new List<View>
         {
-            await OdswiezAsync();
-            // Cicha synchronizacja przy wejściu, tylko gdy zgoda już jest.
-            if (HealthConnectService.Dostepny() && HealthConnectService.Nadana(ZgodyZdrowia.Masa))
-                await SynchronizujAsync(pros: false);
-        }
-        catch (Exception ex) { _status.Text = ex.Message; }
+            Ui.Wiersz("Zmiana od początku", $"od {Zapis.DataPelna(pierwszy.Czas)}", $"{Zapis.Zmiana(teraz.MasaKg - pierwszy.MasaKg)} kg", () => Zakladka(1)),
+            cel is double c
+                ? Ui.Wiersz("Do celu", $"cel {Zapis.Liczba(c)} kg", Math.Abs(teraz.MasaKg - c) < 0.05 ? "osiągnięty" : $"{Zapis.Liczba(Math.Abs(teraz.MasaKg - c))} kg", CelAsync)
+                : Ui.Wiersz("Cel", "Pokaże na taśmie, ile zostało", "Ustaw", CelAsync),
+            Ui.Wiersz("Talia", talia.Count > 0 ? Zapis.DataPelna(talia[^1].Czas) : "Pokazuje zmiany, których waga nie widzi",
+                talia.Count > 0 ? $"{Zapis.Liczba(talia[^1].Wartosc)} cm" : "Zmierz", () => Zakladka(2)),
+            Ui.Wiersz("Zdjęcia", zdjecia.Count > 0 ? $"ostatnie {Zapis.DataPelna(zdjecia[0].Czas)}" : "Przód, bok i tył do porównań",
+                zdjecia.Count > 0 ? zdjecia.Count.ToString() : "Zrób", () => Zakladka(3)),
+        };
+        var podsumowanie = Ui.Lista(wiersze);
+        podsumowanie.Margin = new Thickness(0, 20, 0, 0);
+        _tresc.Add(podsumowanie);
+
+        var naglowek = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, Margin = new Thickness(0, 24, 0, 0) };
+        naglowek.Add(Ui.Naglowek("Ostatnie ważenia"), 0);
+        naglowek.Add(Ui.Tekstowy("Wszystkie", () => Navigation.PushAsync(new HistoriaPage())), 1);
+        _tresc.Add(naglowek);
+        _tresc.Add(Ui.Lista(pomiary.Take(5).Select((p, i) => (View)Ui.Wiersz(Zapis.Data(p.Czas),
+            i + 1 < pomiary.Count ? Zapis.ZmianaOd(p.MasaKg - pomiary[i + 1].MasaKg, "kg", pomiary[i + 1].Czas) : "pierwszy pomiar",
+            $"{Zapis.Liczba(p.MasaKg)} kg", () => Navigation.PushAsync(new SzczegolyPage(p))))));
     }
 
-    async Task OdswiezAsync()
+    static Task Zakladka(int nr)
     {
-        using var db = Miejsca.Baza();
-        var pomiary = await db.Pomiary.OrderByDescending(p => p.Czas).ToListAsync();
-        var talie = await db.Obwody.Where(o => o.Talia != null).OrderByDescending(o => o.Czas).Take(1).ToListAsync();
-        var liczbaZdjec = await db.Zdjecia.CountAsync();
-
-        var ostatni = pomiary.FirstOrDefault();
-        _masa.Text = Ui.Liczba(ostatni?.MasaKg, "kg", "0.00");
-        if (ostatni is null)
-            _masaOpis.Text = "Brak pomiarów. Zsynchronizuj lub zaimportuj CSV.";
-        else
-        {
-            var miesiac = pomiary.FirstOrDefault(p => p.Czas <= ostatni.Czas.AddDays(-30));
-            _masaOpis.Text = $"{ostatni.Czas:dd.MM.yyyy HH:mm}" +
-                             (miesiac is null ? "" : $" · {ostatni.MasaKg - miesiac.MasaKg:+0.0;-0.0;0.0} kg od {miesiac.Czas:dd.MM}");
-        }
-        _talia.Text = talie.Count == 0 ? "Talia: —" : $"Talia: {talie[0].Talia:0.0} cm ({talie[0].Czas:dd.MM.yyyy})";
-        _zdjecia.Text = $"Zdjęcia: {liczbaZdjec}";
-        _lista.ItemsSource = pomiary.Select(p => new Wiersz(p,
-            $"{p.Czas:dd.MM.yyyy HH:mm}    {p.MasaKg:0.00} kg    {Ui.Liczba(p.TluszczProc, "%")}")).ToList();
+        Shell.Current.CurrentItem.CurrentItem = Shell.Current.CurrentItem.Items[nr];
+        return Task.CompletedTask;
     }
 
-    async Task SynchronizujAsync(bool pros)
+    async Task CelAsync()
     {
-        if (_synchronizuje) return;
-        _synchronizuje = true;
-        try
-        {
-            if (!HealthConnectService.Dostepny())
-            {
-                _status.Text = "Health Connect niedostępny na tym telefonie.";
-                return;
-            }
-            if (pros) await HealthConnectService.PoprosOZgodyAsync();
-            if (!HealthConnectService.Nadana(ZgodyZdrowia.Masa))
-            {
-                _status.Text = "Brak zgody na odczyt masy. Nadaj ją w Health Connect → Uprawnienia aplikacji.";
-                return;
-            }
-            var pomiary = await HealthConnectService.OdczytajAsync();
-            using var db = Miejsca.Baza();
-            var (dodane, scalone) = await Scalanie.ZapiszAsync(db, pomiary);
-            _status.Text = $"Health Connect: odczytano {pomiary.Count}, nowych {dodane}, znanych {scalone}." +
-                           (HealthConnectService.Nadana(ZgodyZdrowia.Historia) ? "" : " Bez zgody na historię: tylko 30 dni.");
-            await OdswiezAsync();
-        }
-        catch (Exception ex) { _status.Text = $"Błąd synchronizacji: {ex.Message}"; }
-        finally { _synchronizuje = false; }
+        var (ok, v) = await Liczby.ZapytajAsync("Cel masy", "Kilogramy. Puste pole usuwa cel.", Ustawienia.CelKg, 30, 300, "kg");
+        if (!ok) return;
+        Ustawienia.CelKg = v;
+        await RysujAsync();
     }
 
-    async Task ImportAsync()
+    static string OpisTempa(Tempo? t, bool stary)
     {
-        var plik = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = "Plik CSV z Renpho Health" });
-        if (plik is null) return;
-        using var strumien = await plik.OpenReadAsync();
-        using var czytnik = new StreamReader(strumien);
-        var pomiary = CsvImport.Parsuj(await czytnik.ReadToEndAsync());
-        using var db = Miejsca.Baza();
-        var (dodane, scalone) = await Scalanie.ZapiszAsync(db, pomiary);
-        _status.Text = $"CSV: wierszy {pomiary.Count}, nowych {dodane}, scalonych {scalone}.";
-        await OdswiezAsync();
+        if (t is null) return "Tempo pokażę po 3 ważeniach w ciągu co najmniej 2 tygodni.";
+        var okres = $"od {Zapis.Data(t.Od)} do {Zapis.Data(t.Do)}";
+        if (t.Stabilnie) return stary ? $"Masa była stabilna {okres}." : "Masa jest stabilna.";
+        var ile = Zapis.Liczba(Math.Abs(t.NaTydzien));
+        return stary
+            ? $"{(t.NaTydzien < 0 ? "Ubywało" : "Przybywało")} {ile} kg na tydzień, {okres}."
+            : $"{(t.NaTydzien < 0 ? "Ubywa" : "Przybywa")} {ile} kg na tydzień.";
+    }
+
+    static string? OpisCelu(double teraz, double? cel, Tempo? t, bool stary)
+    {
+        if (stary) return "Zważ się, żeby zobaczyć aktualne tempo.";
+        if (t is null) return null;
+        var podstawa = $"Na podstawie {t.Pomiary} ważeń od {Zapis.Data(t.Od)}.";
+        if (cel is not double c || Math.Abs(teraz - c) < 0.05) return podstawa;
+        return Trend.DataCelu(teraz, c, t) is DateTime d
+            ? $"W tym tempie cel osiągniesz ok. {d.ToString("MMMM yyyy", Zapis.Pl)}. {podstawa}"
+            : $"To tempo nie prowadzi do celu. {podstawa}";
     }
 }

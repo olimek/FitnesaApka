@@ -1,96 +1,134 @@
-using System.Globalization;
 using FitnesAppka.Models;
+using FitnesAppka.Services;
+using FitnesAppka.Wyglad;
 using Microsoft.EntityFrameworkCore;
 
 namespace FitnesAppka.Views;
 
-/// <summary>Szybki wpis 6 obwodów: klawisz "Dalej" przechodzi do następnego pola.</summary>
-public class ObwodyPage : ContentPage
+/// <summary>Ostatnie obwody ze zmianą i historia wpisów.</summary>
+public class ObwodyPage : Strona
 {
-    static readonly string[] Nazwy = { "Talia", "Klatka", "Biodra", "Ramię", "Udo", "Łydka" };
-    readonly Entry[] _pola = new Entry[6];
-    readonly VerticalStackLayout _historia = new() { Spacing = 4 };
+    readonly VerticalStackLayout _tresc = new() { Padding = new Thickness(20, 12, 20, 32) };
 
-    public ObwodyPage()
+    public ObwodyPage() : base("Obwody") => Content = new ScrollView { Content = _tresc };
+
+    protected override async Task OdswiezAsync()
     {
-        Title = "Obwody";
-        var formularz = new Grid { ColumnDefinitions = { new(90), new(GridLength.Star) } };
-        for (int i = 0; i < 6; i++)
+        var obwody = await Dane.ObwodyAsync();
+        var zmierz = Ui.Glowny("Zmierz obwody", () => Navigation.PushAsync(new MierzeniePage(obwody)));
+        _tresc.Children.Clear();
+        if (obwody.Count == 0)
         {
-            int nr = i;
-            _pola[i] = new Entry { Keyboard = Keyboard.Numeric, ReturnType = i < 5 ? ReturnType.Next : ReturnType.Done };
-            _pola[i].Completed += (_, _) => { if (nr < 5) _pola[nr + 1].Focus(); };
-            formularz.RowDefinitions.Add(new(GridLength.Auto));
-            var l = Ui.Tekst(Nazwy[i]);
-            l.VerticalOptions = LayoutOptions.Center;
-            formularz.Add(l, 0, i);
-            formularz.Add(_pola[i], 1, i);
+            _tresc.Add(Ui.Pusto("Zmierz się taśmą",
+                "Sześć obwodów, ok. minuty. Mierz co 2–4 tygodnie, rano, zawsze w tych samych miejscach. Każdy możesz pominąć.", zmierz));
+            return;
         }
 
-        Content = new ScrollView
+        _tresc.Add(zmierz);
+        var wiersze = new List<View>();
+        for (int i = 0; i < Miara.Wszystkie.Length; i++)
         {
-            Content = new VerticalStackLayout
-            {
-                Padding = 16, Spacing = 6,
-                Children =
+            int nr = i + 1;
+            var s = Miara.Wszystkie[i].Seria(obwody);
+            if (s.Count == 0) continue;
+            wiersze.Add(Ui.Wiersz(Miara.Wszystkie[i].Nazwa,
+                s.Count > 1 ? Zapis.ZmianaOd(s[^1].Wartosc - s[^2].Wartosc, "cm", s[^2].Czas) : Zapis.DataPelna(s[^1].Czas),
+                $"{Zapis.Liczba(s[^1].Wartosc)} cm", () =>
                 {
-                    Ui.Tekst("Obwody w cm. Puste pole = pominięte.", 12), formularz,
-                    Ui.Przycisk("Zapisz", ZapiszAsync), Ui.Tekst("Historia (dotknij, aby usunąć)", 16, true), _historia,
-                },
-            },
+                    WykresyPage.Nastepna = nr;
+                    Shell.Current.CurrentItem.CurrentItem = Shell.Current.CurrentItem.Items[1];
+                    return Task.CompletedTask;
+                }));
+        }
+        var lista = Ui.Lista(wiersze);
+        lista.Margin = new Thickness(0, 12, 0, 0);
+        _tresc.Add(lista);
+
+        var n = Ui.Naglowek("Historia");
+        n.Margin = new Thickness(0, 28, 0, 4);
+        _tresc.Add(n);
+        _tresc.Add(Ui.Lista(obwody.Select(o => (View)Ui.Wiersz(Zapis.DataPelna(o.Czas),
+            string.Join(", ", Miara.Wszystkie.Where(m => m.Czytaj(o) is not null).Select(m => $"{m.Nazwa.ToLower(Zapis.Pl)} {Zapis.Liczba(m.Czytaj(o)!.Value)}")),
+            null, () => UsunAsync(o)))));
+    }
+
+    async Task UsunAsync(Obwod o)
+    {
+        if (await DisplayActionSheetAsync(Zapis.DataPelna(o.Czas), "Anuluj", "Usuń ten wpis") != "Usuń ten wpis") return;
+        using var db = Miejsca.Baza();
+        await db.Obwody.Where(x => x.Id == o.Id).ExecuteDeleteAsync();
+        await OdswiezAsync();
+    }
+}
+
+/// <summary>Sześć obwodów po kolei, każdy na taśmie ustawionej na ostatnią wartość.</summary>
+public class MierzeniePage : Strona
+{
+    readonly List<Obwod> _dotad;
+    readonly Obwod _nowy = new();
+    readonly Label _nazwa = Ui.Tekst("", 34, Pismo.Mocne);
+    readonly Label _gdzie = Ui.Opis("", 17);
+    readonly Label _poprzednio = Ui.Opis("", 16);
+    readonly ContentView _miejsceMiarki = new() { VerticalOptions = LayoutOptions.Center };
+    readonly ProgressBar _postep = new ProgressBar { HeightRequest = 4 }.Barwa(ProgressBar.ProgressColorProperty, Paleta.Akcja);
+    readonly Button _dalej, _pomin;
+    Miarka _miarka = null!;
+    int _krok;
+
+    public MierzeniePage(List<Obwod> dotad) : base("Obwody")
+    {
+        _dotad = dotad;
+        _dalej = Ui.Glowny("Dalej", () => { Miara.Wszystkie[_krok].Zapisz(_nowy, _miarka.Wartosc); return NastepnyAsync(); });
+        _pomin = Ui.Tekstowy("Pomiń", NastepnyAsync);
+
+        var g = new Grid
+        {
+            Padding = new Thickness(20, 4, 20, 24), RowSpacing = 14,
+            RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) },
         };
+        var przyciski = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }, ColumnSpacing = 12 };
+        przyciski.Add(_pomin, 0);
+        przyciski.Add(_dalej, 1);
+        g.Add(_postep, 0, 0);
+        g.Add(new VerticalStackLayout { Spacing = 4, Children = { _nazwa, _gdzie, _poprzednio } }, 0, 1);
+        g.Add(_miejsceMiarki, 0, 2);
+        g.Add(przyciski, 0, 3);
+        Content = g;
+        PokazKrok();
     }
 
-    protected override async void OnAppearing()
+    void PokazKrok()
     {
-        base.OnAppearing();
-        await OdswiezAsync();
+        var m = Miara.Wszystkie[_krok];
+        var ostatni = m.Seria(_dotad).Select(p => (Punkt?)p).LastOrDefault();
+        Title = $"Obwód {_krok + 1} z {Miara.Wszystkie.Length}";
+        _postep.Progress = (_krok + 1.0) / Miara.Wszystkie.Length;
+        _nazwa.Text = m.Nazwa;
+        _gdzie.Text = m.Gdzie;
+        _poprzednio.Text = ostatni is Punkt o ? $"Poprzednio {Zapis.Liczba(o.Wartosc)} cm, {Zapis.Data(o.Czas)}." : "";
+        _miarka = new Miarka(ostatni?.Wartosc ?? m.Start, "cm", 0.5, 10, 250, 26, 10);
+        _miejsceMiarki.Content = _miarka;
+        // Pierwszy raz: przykładowej wartości nie da się zapisać przez pomyłkę.
+        _dalej.IsEnabled = ostatni is not null;
+        _miarka.Zmieniono += () => _dalej.IsEnabled = true;
+        _dalej.Text = _krok == Miara.Wszystkie.Length - 1 ? "Zapisz obwody" : "Dalej";
     }
 
-    async Task ZapiszAsync()
+    async Task NastepnyAsync()
     {
-        var w = new double?[6];
-        for (int i = 0; i < 6; i++)
+        if (++_krok < Miara.Wszystkie.Length)
         {
-            var t = _pola[i].Text?.Trim().Replace(',', '.');
-            if (string.IsNullOrEmpty(t)) continue;
-            if (!double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) || v is < 10 or > 300)
-                throw new FormatException($"{Nazwy[i]}: podaj liczbę od 10 do 300 cm.");
-            w[i] = v;
+            PokazKrok();
+            return;
         }
-        if (w.All(x => x is null)) return;
-
-        using var db = Miejsca.Baza();
-        db.Obwody.Add(new Obwod { Czas = DateTime.Now, Talia = w[0], Klatka = w[1], Biodra = w[2], Ramie = w[3], Udo = w[4], Lydka = w[5] });
-        await db.SaveChangesAsync();
-        foreach (var p in _pola) p.Text = "";
-        await OdswiezAsync();
-    }
-
-    async Task OdswiezAsync()
-    {
-        using var db = Miejsca.Baza();
-        var lista = await db.Obwody.AsNoTracking().OrderByDescending(o => o.Czas).ToListAsync();
-        double?[] Wartosci(Obwod o) => new[] { o.Talia, o.Klatka, o.Biodra, o.Ramie, o.Udo, o.Lydka };
-        for (int i = 0; i < 6; i++)
-            _pola[i].Placeholder = lista.Select(o => Wartosci(o)[i]).FirstOrDefault(v => v is not null) is double v
-                ? $"ostatnio {v:0.0}" : "cm";
-        _historia.Children.Clear();
-        foreach (var o in lista)
+        _krok--;
+        if (Miara.Wszystkie.Any(m => m.Czytaj(_nowy) is not null))
         {
-            var opis = $"{o.Czas:dd.MM.yyyy}: " + string.Join(", ", Wartosci(o).Select((v, i) => (v, i))
-                .Where(x => x.v is not null).Select(x => $"{Nazwy[x.i]} {x.v:0.0}"));
-            var wiersz = new Label { Text = opis, Padding = new Thickness(4, 8) };
-            var dotyk = new TapGestureRecognizer();
-            dotyk.Tapped += async (_, _) =>
-            {
-                if (!await DisplayAlertAsync("Usunąć wpis?", opis, "Usuń", "Anuluj")) return;
-                using var baza = Miejsca.Baza();
-                await baza.Obwody.Where(x => x.Id == o.Id).ExecuteDeleteAsync();
-                await OdswiezAsync();
-            };
-            wiersz.GestureRecognizers.Add(dotyk);
-            _historia.Add(wiersz);
+            _nowy.Czas = DateTime.Now;
+            using var db = Miejsca.Baza();
+            db.Obwody.Add(_nowy);
+            await db.SaveChangesAsync();
         }
+        await Navigation.PopAsync();
     }
 }

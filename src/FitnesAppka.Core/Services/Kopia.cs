@@ -11,14 +11,18 @@ namespace FitnesAppka.Services;
 /// <summary>Kopia zapasowa (ZIP: dane.json + zdjęcia), odtworzenie i eksport CSV.</summary>
 public static class Kopia
 {
-    public record Dane(int Wersja, List<Pomiar> Pomiary, List<Obwod> Obwody, List<Zdjecie> Zdjecia);
+    /// <param name="Ustawienia">Cel, wzrost. Brak w kopiach z wersji 1.0.</param>
+    public record Dane(int Wersja, List<Pomiar> Pomiary, List<Obwod> Obwody, List<Zdjecie> Zdjecia,
+        Dictionary<string, double>? Ustawienia = null);
 
-    public static async Task UtworzAsync(AppDb db, string katalogZdjec, Stream cel)
+    public static async Task UtworzAsync(AppDb db, string katalogZdjec, Stream cel,
+        Dictionary<string, double>? ustawienia = null)
     {
         var dane = new Dane(1,
             await db.Pomiary.AsNoTracking().ToListAsync(),
             await db.Obwody.AsNoTracking().ToListAsync(),
-            await db.Zdjecia.AsNoTracking().ToListAsync());
+            await db.Zdjecia.AsNoTracking().ToListAsync(),
+            ustawienia);
 
         using var zip = new ZipArchive(cel, ZipArchiveMode.Create, leaveOpen: true);
         await using (var s = zip.CreateEntry("dane.json").Open())

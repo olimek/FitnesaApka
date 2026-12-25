@@ -10,20 +10,23 @@
     <Nullable>enable</Nullable>
     <ApplicationTitle>FitnesAppka</ApplicationTitle>
     <ApplicationId>com.example.fitnesappka</ApplicationId>
-    <ApplicationDisplayVersion>1.0.1</ApplicationDisplayVersion>
-    <ApplicationVersion>2</ApplicationVersion>
+    <ApplicationDisplayVersion>1.1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>3</ApplicationVersion>
     <!-- Android 14+: Health Connect jest częścią systemu. -->
     <SupportedOSPlatformVersion>34.0</SupportedOSPlatformVersion>
     <AndroidPackageFormats>apk</AndroidPackageFormats>
     <FitnesRid Condition="'$(FitnesRid)' == ''">android-arm64</FitnesRid>
     <RuntimeIdentifiers>$(FitnesRid)</RuntimeIdentifiers>
-    <!-- Bez przycinania: EF Core i JSON używają refleksji. -->
+    <!-- Bez przycinania: EF Core i JSON używają refleksji. Bez AOT: tylko ten wariant sprawdzony na telefonie. -->
     <PublishTrimmed>false</PublishTrimmed>
     <AndroidLinkMode>None</AndroidLinkMode>
     <RunAOTCompilation>false</RunAOTCompilation>
   </PropertyGroup>
   <ItemGroup>
-    <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#2E7D6B" />
+    <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#14303F" />
+    <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#14303F" BaseSize="128,128" />
+    <MauiFont Include="Resources\Fonts\*.ttf" />
+    <MauiImage Include="Resources\Images\*.svg" BaseSize="24,24" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />

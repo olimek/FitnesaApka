@@ -31,6 +31,26 @@ public static class Wzory
         return w.Count == 0 ? null : Math.Round(w[w.Count / 2], 2);
     }
 
+    /// <summary>Fragmenty nagłówków CSV Renpho odpowiadające szacunkom.</summary>
+    static readonly (string nazwa, string[] slowa)[] Odpowiedniki =
+    {
+        ("Masa beztłuszczowa", new[] { "beztłuszcz", "fat-free", "fat free" }),
+        ("Masa mięśniowa", new[] { "masa mięś", "muscle mass" }),
+        ("Masa kostna", new[] { "kost", "kości", "bone" }),
+        ("Woda", new[] { "wod", "water" }),
+        ("Mięśnie szkieletowe", new[] { "szkielet", "skeletal" }),
+        ("Białko", new[] { "białk", "protein" }),
+        ("Tłuszcz podskórny", new[] { "podskór", "subcutaneous" }),
+        ("BMR", new[] { "bmr", "podstawow", "basal" }),
+    };
+
+    /// <summary>Szacunki, których nie ma już wśród wartości z CSV Renpho.</summary>
+    public static List<Szacunek> BezPowtorzen(IEnumerable<Szacunek> szacunki, IEnumerable<string> naglowkiCsv)
+    {
+        var male = naglowkiCsv.Select(n => n.ToLowerInvariant()).ToList();
+        return szacunki.Where(s => !Odpowiedniki.Any(o => o.nazwa == s.Nazwa && male.Any(n => o.slowa.Any(n.Contains)))).ToList();
+    }
+
     public static List<Szacunek> Licz(Pomiar p, DopasowanieTluszczu? dopasowanie, double? wzrostM)
     {
         double? t = p.TluszczProc ?? dopasowanie?.Licz(p.MasaKg);
@@ -51,9 +71,6 @@ public static class Wzory
             new("Białko", 100 - t - woda - 100 * kosci / p.MasaKg, "%"),
             new("Tłuszcz podskórny", 0.868 * t, "%"),
             new("BMR", 370 + 21.6 * lbm, "kcal"),
-            // Brak wiarygodnego wzoru: pokazujemy tylko wartość z CSV (pole Dodatkowe).
-            new("Tłuszcz trzewny", null, ""),
-            new("Wiek metaboliczny", null, "lat"),
         };
     }
 }

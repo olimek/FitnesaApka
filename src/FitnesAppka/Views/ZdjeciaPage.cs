@@ -1,121 +1,140 @@
 using FitnesAppka.Models;
+using FitnesAppka.Wyglad;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Maui.Controls.Shapes;
 
 namespace FitnesAppka.Views;
 
-/// <summary>Zdjęcia sylwetki: nowe zdjęcie z szablonem i porównanie "przed/po" suwakiem.</summary>
-public class ZdjeciaPage : ContentPage
+/// <summary>Porównanie dwóch zdjęć tego samego ujęcia: przesuń palcem po zdjęciu.</summary>
+public class ZdjeciaPage : Strona
 {
-    static readonly string[] Ujecia = { "Przód", "Bok", "Tył" };
-
-    readonly Picker _ujecie = new() { ItemsSource = Ujecia, SelectedIndex = 0, Title = "Ujęcie" };
-    readonly Picker _przed = new() { Title = "Przed" };
-    readonly Picker _po = new() { Title = "Po" };
-    readonly Image _obrazPrzed = new() { Aspect = Aspect.AspectFit };
-    readonly Image _obrazPo = new() { Aspect = Aspect.AspectFit };
-    readonly Slider _suwak = new() { Minimum = 0, Maximum = 1, Value = 0.5 };
-    readonly Label _opis = Ui.Tekst("", 12);
+    readonly Przelacznik _wybor = new(new[] { "Przód", "Bok", "Tył" }, 0);
+    readonly Grid _srodek = new();
+    readonly Button _nowe;
+    Ujecie _ujecie;
     List<Zdjecie> _zdjecia = new();
-    bool _laduje;
+    Zdjecie? _przed, _po;
 
-    public ZdjeciaPage()
+    public ZdjeciaPage() : base("Zdjęcia")
     {
-        Title = "Zdjęcia";
-        _ujecie.SelectedIndexChanged += async (_, _) => await OdswiezAsync();
-        _przed.SelectedIndexChanged += (_, _) => Pokaz();
-        _po.SelectedIndexChanged += (_, _) => Pokaz();
-        _suwak.ValueChanged += (_, _) => Przytnij();
-        _obrazPo.SizeChanged += (_, _) => Przytnij();
-
-        var siatka = new Grid
+        _wybor.Zmieniono += async i => { _ujecie = (Ujecie)i; _przed = _po = null; await Ui.Bezpiecznie(OdswiezAsync); };
+        _nowe = Ui.Glowny("Zrób zdjęcie", NoweAsync);
+        var g = new Grid
         {
-            Padding = 16,
-            RowDefinitions =
-            {
-                new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto),
-                new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto),
-            },
+            Padding = new Thickness(20, 12, 20, 16), RowSpacing = 12,
+            RowDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) },
         };
-        siatka.Add(_ujecie, 0, 0);
-        siatka.Add(Ui.Rzad(Ui.Przycisk("Nowe zdjęcie", NoweAsync), Ui.Przycisk("Usuń \"po\"", UsunAsync)), 0, 1);
-        var daty = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star) }, ColumnSpacing = 8 };
-        daty.Add(_przed, 0, 0);
-        daty.Add(_po, 1, 0);
-        siatka.Add(daty, 0, 2);
-        var porownanie = new Grid();
-        porownanie.Add(_obrazPrzed);
-        porownanie.Add(_obrazPo);
-        siatka.Add(porownanie, 0, 3);
-        siatka.Add(_suwak, 0, 4);
-        siatka.Add(_opis, 0, 5);
-        Content = siatka;
+        g.Add(_wybor, 0, 0);
+        g.Add(_srodek, 0, 1);
+        g.Add(_nowe, 0, 2);
+        Content = g;
     }
 
-    Ujecie Wybrane => (Ujecie)Math.Max(0, _ujecie.SelectedIndex);
-
-    protected override async void OnAppearing()
+    protected override async Task OdswiezAsync()
     {
-        base.OnAppearing();
-        await OdswiezAsync();
-    }
-
-    async Task OdswiezAsync()
-    {
-        _laduje = true;
         using var db = Miejsca.Baza();
-        var u = Wybrane;
+        var u = _ujecie;
         _zdjecia = await db.Zdjecia.AsNoTracking().Where(z => z.Ujecie == u).OrderBy(z => z.Czas).ToListAsync();
-        var opisy = _zdjecia.Select(z => z.Czas.ToString("dd.MM.yyyy HH:mm")).ToList();
-        _przed.ItemsSource = opisy;
-        _po.ItemsSource = opisy.ToList();
-        _przed.SelectedIndex = _zdjecia.Count > 0 ? 0 : -1;
-        _po.SelectedIndex = _zdjecia.Count - 1;
-        _laduje = false;
+        // Wybór użytkownika zostaje, dopóki zdjęcie istnieje. Domyślnie pierwsze i ostatnie.
+        _przed = _zdjecia.FirstOrDefault(z => z.Id == _przed?.Id) ?? _zdjecia.FirstOrDefault();
+        _po = _zdjecia.FirstOrDefault(z => z.Id == _po?.Id) ?? _zdjecia.LastOrDefault();
         Pokaz();
     }
 
-    static ImageSource? Zrodlo(Zdjecie? z) =>
-        z is null ? null : ImageSource.FromFile(Path.Combine(Miejsca.Zdjecia, z.Plik));
-
-    Zdjecie? Z(Picker p) => p.SelectedIndex >= 0 && p.SelectedIndex < _zdjecia.Count ? _zdjecia[p.SelectedIndex] : null;
+    static Image Obraz(Zdjecie z) => new() { Source = ImageSource.FromFile(System.IO.Path.Combine(Miejsca.Zdjecia, z.Plik)), Aspect = Aspect.AspectFit };
 
     void Pokaz()
     {
-        if (_laduje) return;
-        _obrazPrzed.Source = Zrodlo(Z(_przed));
-        _obrazPo.Source = Zrodlo(Z(_po));
-        _opis.Text = _zdjecia.Count == 0 ? "Brak zdjęć w tym ujęciu." : "Suwak: z lewej \"przed\", z prawej \"po\".";
-        Przytnij();
+        _srodek.Children.Clear();
+        _srodek.RowDefinitions.Clear();
+        if (_zdjecia.Count == 0)
+        {
+            var opis = _ujecie switch { Ujecie.Przod => "przodem", Ujecie.Bok => "bokiem", _ => "tyłem" };
+            _srodek.Add(Ui.Pusto($"Pierwsze zdjęcie {opis}",
+                "Postaw telefon na wysokości pasa, 2–3 m od siebie, i włącz samowyzwalacz. Przy następnym zdjęciu poprzednie będzie widać jako szablon."));
+            return;
+        }
+        _srodek.RowDefinitions.Add(new(GridLength.Star));
+        _srodek.RowDefinitions.Add(new(GridLength.Auto));
+
+        if (_zdjecia.Count == 1)
+        {
+            _srodek.Add(Obraz(_zdjecia[0]), 0, 0);
+            _srodek.Add(Ui.Wiersz(Zapis.DataPelna(_zdjecia[0].Czas), "Po drugim zdjęciu porównasz je tutaj", null, () => WybierzAsync(false)), 0, 1);
+            return;
+        }
+
+        var (a, b) = (Obraz(_przed!), Obraz(_po!));
+        var uchwyt = new BoxView { WidthRequest = 3, HorizontalOptions = LayoutOptions.Start, Color = Paleta.Tasma.Jasny, InputTransparent = true };
+        var galka = new Border
+        {
+            WidthRequest = 40, HeightRequest = 40, StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 20 },
+            BackgroundColor = Paleta.Tasma.Jasny, HorizontalOptions = LayoutOptions.Start, VerticalOptions = LayoutOptions.Center, InputTransparent = true,
+            Content = new Label { Text = "‹ ›", FontSize = 18, TextColor = Paleta.NaTasmie.Jasny, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center },
+        };
+        double udzial = 0.5, start = 0;
+        var ramka = new Grid { Children = { a, b, uchwyt, galka }, BackgroundColor = Colors.Transparent };
+        void Przytnij()
+        {
+            double w = ramka.Width, h = ramka.Height;
+            if (w <= 0 || h <= 0) return;
+            double x = w * udzial;
+            a.Clip = new RectangleGeometry(new Rect(0, 0, x, h));
+            b.Clip = new RectangleGeometry(new Rect(x, 0, w - x, h));
+            uchwyt.TranslationX = x - 1.5;
+            galka.TranslationX = x - 20;
+        }
+        ramka.SizeChanged += (_, _) => Przytnij();
+        var ruch = new PanGestureRecognizer();
+        ruch.PanUpdated += (_, e) =>
+        {
+            if (e.StatusType == GestureStatus.Started) start = udzial;
+            if (e.StatusType != GestureStatus.Running) return;
+            udzial = Math.Clamp(start + e.TotalX / ramka.Width, 0, 1);
+            Przytnij();
+        };
+        ramka.GestureRecognizers.Add(ruch);
+        SemanticProperties.SetDescription(ramka, $"Porównanie: z lewej {Zapis.DataPelna(_przed!.Czas)}, z prawej {Zapis.DataPelna(_po!.Czas)}");
+        _srodek.Add(ramka, 0, 0);
+
+        var daty = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star) }, ColumnSpacing = 10, Margin = new Thickness(0, 10, 0, 0) };
+        daty.Add(Ui.Drugi(Zapis.Data(_przed!.Czas), () => WybierzAsync(true)), 0);
+        daty.Add(Ui.Drugi(Zapis.Data(_po!.Czas), () => WybierzAsync(false)), 1);
+        _srodek.Add(daty, 0, 1);
     }
 
-    /// <summary>Zdjęcie "po" widać tylko na prawo od suwaka, "przed" tylko na lewo.</summary>
-    void Przytnij()
+    /// <summary>Wybór zdjęcia z listy dat albo usunięcie bieżącego.</summary>
+    async Task WybierzAsync(bool przed)
     {
-        double w = _obrazPo.Width, h = _obrazPo.Height;
-        if (w <= 0 || h <= 0) return;
-        double x = w * _suwak.Value;
-        _obrazPrzed.Clip = new Microsoft.Maui.Controls.Shapes.RectangleGeometry(new Rect(0, 0, x, h));
-        _obrazPo.Clip = new Microsoft.Maui.Controls.Shapes.RectangleGeometry(new Rect(x, 0, w - x, h));
+        var obecne = (przed ? _przed : _po)!;
+        var usun = $"Usuń zdjęcie z {Zapis.Data(obecne.Czas)}";
+        var opcje = _zdjecia.Select(z => z.Czas.ToString("d MMM yyyy, HH:mm", Zapis.Pl)).Reverse().ToArray();
+        var wybor = await DisplayActionSheetAsync(przed ? "Zdjęcie po lewej" : "Zdjęcie po prawej", "Anuluj", usun, opcje);
+        if (wybor == usun)
+        {
+            if (!await DisplayAlertAsync("Usunąć zdjęcie?", "Tego nie da się cofnąć.", "Usuń", "Anuluj")) return;
+            using var db = Miejsca.Baza();
+            await db.Zdjecia.Where(x => x.Id == obecne.Id).ExecuteDeleteAsync();
+            File.Delete(System.IO.Path.Combine(Miejsca.Zdjecia, obecne.Plik));
+            await OdswiezAsync();
+            return;
+        }
+        int nr = Array.IndexOf(opcje, wybor);
+        if (nr < 0) return;
+        var nowe = _zdjecia[_zdjecia.Count - 1 - nr];
+        if (przed) _przed = nowe; else _po = nowe;
+        Pokaz();
     }
 
     async Task NoweAsync()
     {
-        var zgoda = await Permissions.RequestAsync<Permissions.Camera>();
-        if (zgoda != PermissionStatus.Granted)
+        if (await Permissions.RequestAsync<Permissions.Camera>() != PermissionStatus.Granted)
         {
-            await DisplayAlertAsync("Aparat", "Brak zgody na aparat.", "OK");
+            if (await DisplayAlertAsync("Brak zgody na aparat", "Zezwól na aparat w ustawieniach aplikacji.", "Otwórz ustawienia", "Nie teraz"))
+                AppInfo.ShowSettingsUI();
             return;
         }
-        await Navigation.PushAsync(new AparatPage(Wybrane, _zdjecia.LastOrDefault()));
-    }
-
-    async Task UsunAsync()
-    {
-        var z = Z(_po);
-        if (z is null || !await DisplayAlertAsync("Usunąć zdjęcie?", $"{z.Czas:dd.MM.yyyy HH:mm}", "Usuń", "Anuluj")) return;
-        using var db = Miejsca.Baza();
-        await db.Zdjecia.Where(x => x.Id == z.Id).ExecuteDeleteAsync();
-        File.Delete(Path.Combine(Miejsca.Zdjecia, z.Plik));
-        await OdswiezAsync();
+        _po = null; // Po powrocie pokaż najnowsze.
+        await Navigation.PushAsync(new AparatPage(_ujecie, _zdjecia.LastOrDefault()));
     }
 }

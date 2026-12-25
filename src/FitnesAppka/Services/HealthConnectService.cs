@@ -30,6 +30,20 @@ public static class HealthConnectService
 
     public static Task PoprosOZgodyAsync() => Permissions.RequestAsync<ZgodyZdrowia>();
 
+    /// <summary>Otwiera ekran zgód tej aplikacji w Health Connect (Android nie pyta ponownie po dwóch odmowach).</summary>
+    public static void OtworzUstawienia()
+    {
+        var intent = new Android.Content.Intent("android.health.connect.action.MANAGE_HEALTH_PERMISSIONS")
+            .PutExtra(Android.Content.Intent.ExtraPackageName, Platform.AppContext.PackageName)
+            .AddFlags(Android.Content.ActivityFlags.NewTask);
+        try { Platform.AppContext.StartActivity(intent); }
+        catch (Android.Content.ActivityNotFoundException)
+        {
+            Platform.AppContext.StartActivity(new Android.Content.Intent("android.health.connect.action.HEALTH_HOME_SETTINGS")
+                .AddFlags(Android.Content.ActivityFlags.NewTask));
+        }
+    }
+
     /// <summary>Czyta masę i tłuszcz. Bez zgody na historię Health Connect daje tylko ok. 30 dni.</summary>
     public static async Task<List<Pomiar>> OdczytajAsync()
     {

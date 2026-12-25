@@ -87,12 +87,13 @@ public sealed class RdzenTests : IDisposable
         await db.SaveChangesAsync();
 
         var zip = new MemoryStream();
-        await Kopia.UtworzAsync(db, zdjecia, zip);
+        await Kopia.UtworzAsync(db, zdjecia, zip, new() { ["cel_kg"] = 75 });
 
         using var nowa = Baza("nowa.db3");
         var zdjecia2 = Path.Combine(_katalog, "z2");
         zip.Position = 0;
-        await Kopia.OdtworzAsync(nowa, zdjecia2, zip);
+        var odtworzone = await Kopia.OdtworzAsync(nowa, zdjecia2, zip);
+        Assert.Equal(75, odtworzone.Ustawienia!["cel_kg"]);
 
         Assert.Equal(3, await nowa.Pomiary.CountAsync());
         Assert.Equal(90, (await nowa.Obwody.SingleAsync()).Talia);
@@ -109,15 +110,76 @@ public sealed class RdzenTests : IDisposable
         Assert.Equal(3, z.Count);
     }
 
+    static readonly DateTime T0 = new(2030, 1, 1, 8, 0, 0);
+    static Punkt P(double dzien, double v) => new(T0.AddDays(dzien), v);
+
     [Fact]
-    public void Trend_i_srednia_7_dni()
+    public void Tempo_nie_laczy_okresow_przez_przerwe()
     {
-        var prosta = Trend.Regresja(new[] { (0.0, 1.0), (1.0, 3.0), (2.0, 5.0) });
-        Assert.Equal(2, prosta!.Value.a, 6);
-        var rzadkie = new[] { 0, 14, 28 }.Select(d => (DateTime.Today.AddDays(d), 80.0)).ToList();
-        Assert.Empty(Trend.Srednia7(rzadkie));
-        var czeste = new[] { 0, 2, 4, 6 }.Select(d => (DateTime.Today.AddDays(d), 80.0)).ToList();
-        Assert.Equal(4, Trend.Srednia7(czeste).Count);
+        // Spadek, 120 dni przerwy i skok o 8, potem znów spadek 0,7 na tydzień.
+        var p = new[] { P(0, 80), P(7, 79.5), P(14, 79), P(134, 87), P(141, 86.3), P(148, 85.6) };
+        Assert.Equal(2, Trend.Okresy(p).Count);
+        var t = Trend.LiczTempo(p)!;
+        Assert.Equal(-0.7, t.NaTydzien, 6);
+        Assert.Equal(3, t.Pomiary);
+    }
+
+    [Fact]
+    public void Tempo_odporne_na_jeden_odstajacy_pomiar()
+    {
+        var p = Enumerable.Range(0, 7).Select(i => P(i * 5, i == 3 ? 95 : 80 - 0.1 * i * 5)).ToList();
+        Assert.Equal(-0.7, Trend.LiczTempo(p)!.NaTydzien, 1);
+    }
+
+    [Fact]
+    public void Tempo_wymaga_trzech_dni_i_dwoch_tygodni()
+    {
+        Assert.Null(Trend.LiczTempo(Array.Empty<Punkt>()));
+        Assert.Null(Trend.LiczTempo(new[] { P(0, 80), P(20, 79) }));
+        Assert.Null(Trend.LiczTempo(new[] { P(0, 80), P(3, 79), P(6, 78) }));
+        // Trzy ważenia, ale tylko dwa dni.
+        Assert.Null(Trend.LiczTempo(new[] { P(0, 80), P(0.1, 80), P(20, 79) }));
+    }
+
+    [Fact]
+    public void Linia_odtwarza_prosta_i_nie_wychodzi_poza_okres()
+    {
+        var p = Enumerable.Range(0, 8).Select(i => P(i * 7, 80 - i * 0.5)).ToList();
+        var l = Trend.Linia(p);
+        Assert.Equal(p[0].Czas, l[0].Czas);
+        Assert.Equal(p[^1].Czas, l[^1].Czas);
+        Assert.All(l, x => Assert.Equal(80 - (x.Czas - T0).TotalDays / 14, x.Wartosc, 6));
+        Assert.Empty(Trend.Linia(p.Take(2).ToList()));
+    }
+
+    [Fact]
+    public void Data_celu_tylko_gdy_tempo_prowadzi_do_celu()
+    {
+        var spadek = new Tempo(-0.5, T0, T0.AddDays(21), 4);
+        Assert.Equal(T0.AddDays(21 + 28), Trend.DataCelu(80, 78, spadek));
+        Assert.Null(Trend.DataCelu(80, 82, spadek));
+        Assert.Null(Trend.DataCelu(80, 20, spadek));
+        Assert.Null(Trend.DataCelu(80, 78, spadek with { NaTydzien = -0.05 }));
+    }
+
+    [Fact]
+    public void Osie_maja_okragle_podzialki()
+    {
+        Assert.Equal(new double[] { 76, 78, 80, 82, 84 }, Osie.Liczby(76.4, 83.1));
+        Assert.True(Osie.Liczby(80, 80).Count >= 2);
+        var daty = Osie.Daty(new(2030, 2, 10), new(2031, 1, 20));
+        Assert.All(daty, d => Assert.Equal(1, d.Day));
+        Assert.InRange(daty.Count, 2, 5);
+        Assert.InRange(Osie.Daty(new(2030, 2, 1), new(2030, 3, 2)).Count, 2, 6);
+    }
+
+    [Fact]
+    public void Szacunki_nie_powtarzaja_wartosci_z_csv()
+    {
+        var s = Wzory.Licz(new Pomiar { MasaKg = 80, TluszczProc = 25 }, null, 1.8);
+        var bez = Wzory.BezPowtorzen(s, new[] { "Woda w organizmie(%)", "BMR(kcal)" });
+        Assert.DoesNotContain(bez, x => x.Nazwa is "Woda" or "BMR");
+        Assert.Contains(bez, x => x.Nazwa == "Białko");
     }
 
     [Fact]
