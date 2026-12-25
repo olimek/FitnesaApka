@@ -3,55 +3,60 @@ using FitnesAppka.Wyglad;
 
 namespace FitnesAppka.Views;
 
-/// <summary>Cel, wzrost, źródła danych i kopia zapasowa.</summary>
-public class WiecejPage : Strona
+/// <summary>Cel, wzrost, przypomnienia, źródła danych i kopia zapasowa.</summary>
+public class WiecejPage : StronaSekcji
 {
-    readonly VerticalStackLayout _tresc = new() { Padding = new Thickness(20, 0, 20, 32) };
-
-    public WiecejPage() : base("Ustawienia") => Content = new ScrollView { Content = _tresc };
+    public WiecejPage() : base("Ustawienia") { }
 
     protected override async Task OdswiezAsync()
     {
         var pomiary = await Dane.PomiaryAsync();
         var (cel, wzrost) = (Ustawienia.CelKg, Ustawienia.WzrostCm);
         var zBmi = Wzory.WzrostZBmi(pomiary) * 100;
+        var nastepne = await Powiadomienia.ZaplanujAsync();
+        bool dostepny = HealthConnectService.Dostepny();
+        bool tlo = dostepny && HealthConnectService.Nadana(ZgodaWTle.Tlo);
 
-        _tresc.Children.Clear();
-        Sekcja("Ty",
-            Ui.Wiersz("Cel masy", null, cel is double c ? $"{Zapis.Liczba(c)} kg" : "Ustaw", async () =>
-            {
-                await Navigation.PushAsync(new WartoscPage("Cel masy", "Jaką masę chcesz osiągnąć?", "kg", cel,
-                    pomiary.FirstOrDefault()?.MasaKg ?? 80, 0.5, 30, 300, 26, v => Ustawienia.CelKg = v));
-            }),
-            Ui.Wiersz("Wzrost", wzrost is null && zBmi is not null ? "odczytany z BMI w pliku Renpho" : "do obliczenia BMI",
-                (wzrost ?? zBmi) is double h ? $"{h:0} cm" : "Ustaw", async () =>
-                {
-                    await Navigation.PushAsync(new WartoscPage("Wzrost", "Potrzebny do obliczenia BMI.", "cm", wzrost,
-                        Math.Round(zBmi ?? 175), 0.5, 100, 250, 26, v => Ustawienia.WzrostCm = v));
-                }));
-        Sekcja("Dane z wagi",
-            Ui.Wiersz("Health Connect", Dane.MoznaCicho ? "połączono, synchronizuje się przy starcie" : "brak zgody na odczyt masy", null,
+        Tresc.Children.Clear();
+        Sekcja("Ty", null,
+            Ui.Wiersz("Cel masy", Ustawienia.EtapKg is double e ? $"etapy co {e:0.#} kg" : null, cel is double c ? $"{Zapis.Liczba(c)} kg" : "Ustaw",
+                () => Navigation.PushAsync(new CelPage(pomiary.FirstOrDefault()?.MasaKg))),
+            Ui.Wiersz("Wzrost", wzrost is null && zBmi is not null ? "wyliczony z BMI, dotknij i potwierdź" : "do BMI i wskaźników z obwodów",
+                (wzrost ?? zBmi) is double h ? $"{h:0} cm" : "Ustaw", () => Pytania.WzrostAsync(Navigation)),
+            Ui.Wiersz("Płeć", "do wzoru na tłuszcz z obwodów", Ustawienia.Plec switch { Plec.Mezczyzna => "Mężczyzna", Plec.Kobieta => "Kobieta", _ => "Ustaw" },
+                async () => { await Pytania.PlecAsync(this); await OdswiezAsync(); }),
+            Ui.Wiersz("Przypomnienia", nastepne is DateTime n ? $"następne: {n.ToString("dddd, d MMM, HH:mm", Zapis.Pl)}" : "ważenie, obwody, zdjęcia", null,
+                () => Navigation.PushAsync(new PrzypomnieniaPage())));
+        Sekcja("Health Connect", dostepny ? StanSynchronizacji.Opis : "Niedostępny na tym telefonie. Zaktualizuj go w Sklepie Play.",
+            Ui.Wiersz("Masa i tłuszcz", Dane.MoznaCicho ? "połączono, dotknij, aby zsynchronizować" : "brak zgody na odczyt", null,
                 async () => await PowiedzAsync("Health Connect", await Dane.SynchronizujAsync(pytaj: true))),
+            Ui.Wiersz("Kroki, sen i treningi", OpisZgodAktywnosci(dostepny), null,
+                async () => await PowiedzAsync("Kroki, sen i treningi", await Dane.PolaczAktywnoscAsync())),
+            Ui.Wiersz("Synchronizacja w tle", tlo ? "włączona, co ok. 6 godzin" : "wyłączona, pomiary pobiera otwarcie aplikacji", null, async () =>
+            {
+                if (tlo) HealthConnectService.OtworzUstawienia();
+                else await PowiedzAsync("Synchronizacja w tle", await Dane.WlaczTloAsync());
+            }));
+        Sekcja("Kopia i pliki", null,
+            Ui.Wiersz("Utwórz kopię", "plik ZIP ze wszystkimi danymi i zdjęciami", null, KopiaAsync),
+            Ui.Wiersz("Odtwórz z kopii", "zastępuje obecne dane", null, OdtworzAsync),
             Ui.Wiersz("Importuj CSV", "historia wyeksportowana z Renpho Health", null, async () =>
             {
                 if (await Dane.ImportCsvAsync() is string wynik) await PowiedzAsync("Import CSV", wynik);
-            }));
-        Sekcja("Kopia zapasowa",
-            Ui.Wiersz("Utwórz kopię", "plik ZIP z pomiarami, obwodami i zdjęciami", null, KopiaAsync),
-            Ui.Wiersz("Odtwórz z kopii", "zastępuje obecne dane", null, OdtworzAsync),
+            }),
             Ui.Wiersz("Eksportuj CSV", "ważenia do arkusza kalkulacyjnego", null, EksportAsync));
 
         var stopka = Ui.Opis($"Dane są tylko na tym telefonie i znikają po odinstalowaniu aplikacji. Kopia nie jest szyfrowana. Wersja {AppInfo.VersionString}.");
         stopka.Margin = new Thickness(0, 24, 0, 0);
-        _tresc.Add(stopka);
+        Tresc.Add(stopka);
     }
 
-    void Sekcja(string tytul, params View[] wiersze)
+    static string OpisZgodAktywnosci(bool dostepny)
     {
-        var n = Ui.Naglowek(tytul);
-        n.Margin = new Thickness(0, _tresc.Count == 0 ? 8 : 28, 0, 12);
-        _tresc.Add(n);
-        _tresc.Add(Ui.Lista(wiersze));
+        if (!dostepny) return "brak zgody na odczyt";
+        var brak = new[] { (ZgodyAktywnosci.Kroki, "kroków"), (ZgodyAktywnosci.Sen, "snu"), (ZgodyAktywnosci.Trening, "treningów") }
+            .Where(z => !HealthConnectService.Nadana(z.Item1)).Select(z => z.Item2).ToList();
+        return brak.Count switch { 0 => "połączono", 3 => "brak zgody na odczyt", _ => "brak zgody na odczyt " + string.Join(" i ", brak) };
     }
 
     async Task PowiedzAsync(string tytul, string tresc)

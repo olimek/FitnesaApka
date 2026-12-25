@@ -1,3 +1,4 @@
+using FitnesAppka.Models;
 using FitnesAppka.Services;
 
 namespace FitnesAppka.Wyglad;
@@ -10,8 +11,19 @@ public class Wykres : GraphicsView, IDrawable
     DateTime _od, _do;
     double? _cel;
     int _wybrany = -1;
+    List<Notatka> _notatki = new();
 
-    const float Lewy = 40, Prawy = 14, Gora = 12, Dol = 28;
+    const float Lewy = 40, Prawy = 14, Dol = 28;
+    /// <summary>Nad wykresem jest miejsce na znaczniki notatek, jeśli jakieś są.</summary>
+    float Gora => _notatki.Count > 0 ? 30 : 12;
+
+    /// <summary>Miejsca po przecinku w podpisach i najmniejsza rozpiętość osi.</summary>
+    public int Miejsca { get; init; } = 1;
+    public double Rozpietosc { get; init; } = 1;
+    /// <summary>Podpis linii odniesienia.</summary>
+    public string NazwaCelu { get; init; } = "cel";
+
+    public event Action<Notatka>? WybranoNotatke;
 
     /// <summary>Punkt pod palcem.</summary>
     public event Action<Punkt>? Wybrano;
@@ -24,9 +36,10 @@ public class Wykres : GraphicsView, IDrawable
     }
 
     /// <param name="wszystkie">Cała seria: trend liczymy z całości, żeby nie zmieniał się przy zmianie zakresu.</param>
-    public void Pokaz(List<Punkt> wszystkie, DateTime od, DateTime do_, double? cel)
+    public void Pokaz(List<Punkt> wszystkie, DateTime od, DateTime do_, double? cel, List<Notatka>? notatki = null)
     {
         (_od, _do, _cel) = (od, do_, cel);
+        _notatki = notatki?.Where(n => n.Dzien.Date >= od.Date).ToList() ?? new();
         _punkty = wszystkie.Where(p => p.Czas >= od).OrderBy(p => p.Czas).ToList();
         _linie = Trend.Okresy(wszystkie).Select(o => Trend.Linia(o).Where(p => p.Czas >= od).ToList()).Where(l => l.Count > 1).ToList();
         _wybrany = _punkty.Count - 1;
@@ -38,9 +51,17 @@ public class Wykres : GraphicsView, IDrawable
 
     float X(DateTime t) => Lewy + (float)((t - _od).TotalDays / Math.Max(1, (_do - _od).TotalDays)) * ((float)Width - Lewy - Prawy);
 
+    float XNotatki(Notatka n) => Math.Clamp(X(n.Dzien.Date.AddHours(12)), Lewy, (float)Width - Prawy);
+
     void Wskaz(PointF palec)
     {
         if (_punkty.Count == 0) return;
+        if (palec.Y < Gora + 6 && _notatki.Count > 0)
+        {
+            var n = _notatki.MinBy(x => Math.Abs(XNotatki(x) - palec.X))!;
+            if (Math.Abs(XNotatki(n) - palec.X) <= 24) WybranoNotatke?.Invoke(n);
+            return;
+        }
         int nr = Enumerable.Range(0, _punkty.Count).MinBy(i => Math.Abs(X(_punkty[i].Czas) - palec.X));
         if (nr == _wybrany) return;
         _wybrany = nr;
@@ -54,9 +75,9 @@ public class Wykres : GraphicsView, IDrawable
         var wartosci = _punkty.Select(p => p.Wartosc).Concat(_linie.SelectMany(l => l.Select(p => p.Wartosc))).ToList();
         double min = wartosci.Min(), max = wartosci.Max();
         // Cel pokazujemy, gdy jest blisko; daleki ścisnąłby wykres do kreski.
-        bool celWidoczny = _cel is double g && g > min - (max - min + 2) && g < max + (max - min + 2);
+        bool celWidoczny = _cel is double g && g > min - (max - min + 2 * Rozpietosc) && g < max + (max - min + 2 * Rozpietosc);
         if (celWidoczny) { min = Math.Min(min, _cel!.Value); max = Math.Max(max, _cel!.Value); }
-        var os = Osie.Liczby(min, max);
+        var os = Osie.Liczby(min, max, najmniej: Rozpietosc);
         (min, max) = (os[0], os[^1]);
         float Y(double v) => Gora + (float)((max - v) / (max - min)) * (r.Height - Gora - Dol);
 
@@ -65,7 +86,7 @@ public class Wykres : GraphicsView, IDrawable
         c.FontColor = Paleta.Przygaszony.Teraz;
         c.StrokeColor = Paleta.Linia.Teraz;
         c.StrokeSize = 1;
-        int miejsca = os.All(v => Math.Abs(v - Math.Round(v)) < 1e-6) ? 0 : 1;
+        int miejsca = os.All(v => Math.Abs(v - Math.Round(v)) < 1e-6) ? 0 : Miejsca;
         foreach (var v in os)
         {
             c.DrawLine(Lewy, Y(v), r.Width - Prawy, Y(v));
@@ -92,7 +113,20 @@ public class Wykres : GraphicsView, IDrawable
             c.DrawLine(Lewy, y, r.Width - Prawy, y);
             c.StrokeDashPattern = null;
             c.FontColor = Paleta.Atrament.Teraz;
-            c.DrawString($"cel {Zapis.Liczba(_cel.Value)}", Lewy + 4, y - 20, 90, 18, HorizontalAlignment.Left, VerticalAlignment.Center);
+            c.DrawString($"{NazwaCelu} {Zapis.Liczba(_cel.Value, Miejsca)}", Lewy + 4, y - 20, 90, 18, HorizontalAlignment.Left, VerticalAlignment.Center);
+        }
+
+        foreach (var n in _notatki)
+        {
+            float x = XNotatki(n);
+            c.StrokeColor = Paleta.Linia.Teraz;
+            c.StrokeSize = 1;
+            c.DrawLine(x, 16, x, r.Height - Dol);
+            c.StrokeColor = Paleta.Atrament.Teraz;
+            c.StrokeSize = 2;
+            c.FillColor = Paleta.Tlo.Teraz;
+            c.FillCircle(x, 11, 5);
+            c.DrawCircle(x, 11, 5);
         }
 
         var seria = Paleta.Seria.Teraz;

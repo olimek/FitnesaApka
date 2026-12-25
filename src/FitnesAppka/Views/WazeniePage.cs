@@ -29,13 +29,14 @@ public class WazeniePage : Strona
         var g = new Grid
         {
             Padding = new Thickness(20, 8, 20, 24), RowSpacing = 16,
-            RowDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) },
+            RowDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) },
         };
         var wiersz = new HorizontalStackLayout { Spacing = 12, Children = { Ui.Opis("Dzień", 16), data } };
         miarka.VerticalOptions = LayoutOptions.Center;
         g.Add(wiersz, 0, 0);
         g.Add(miarka, 0, 1);
-        g.Add(zapisz, 0, 2);
+        g.Add(Ui.Tekstowy("Dodaj notatkę do tego dnia", () => Navigation.PushAsync(new NotatkaPage(new Notatka { Dzien = (data.Date ?? DateTime.Today).Date }))), 0, 2);
+        g.Add(zapisz, 0, 3);
         Content = g;
     }
 }

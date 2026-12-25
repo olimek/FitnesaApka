@@ -1,4 +1,6 @@
+using FitnesAppka.Models;
 using FitnesAppka.Services;
+using FitnesAppka.Views;
 
 namespace FitnesAppka.Wyglad;
 
@@ -9,7 +11,10 @@ public class WykresSerii : VerticalStackLayout
 
     readonly Label _liczba = Ui.Wielka(76);
     readonly Label _data = Ui.Opis("", 16);
-    readonly Wykres _wykres = new() { HeightRequest = 215 };
+    readonly Wykres _wykres;
+    readonly int _miejsca;
+    List<Notatka> _notatki = new();
+    string _opisLinii = "";
     readonly Label _pusto = Ui.Opis("", 16);
     readonly Przelacznik _zakres;
     readonly Grid _podsumowanie = new() { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star), new(GridLength.Star) }, ColumnSpacing = 2 };
@@ -20,13 +25,16 @@ public class WykresSerii : VerticalStackLayout
     double? _cel;
 
     /// <param name="podLiczba">Widok między datą a wykresem, np. tempo.</param>
-    public WykresSerii(string jednostka, View? podLiczba = null)
+    /// <param name="miejsca">Miejsca po przecinku; przy 2 oś jest odpowiednio gęstsza.</param>
+    public WykresSerii(string jednostka, View? podLiczba = null, int miejsca = 1, string nazwaCelu = "cel")
     {
-        _jednostka = jednostka;
+        (_jednostka, _miejsca) = (jednostka, miejsca);
+        _wykres = new() { HeightRequest = 215, Miejsca = miejsca, Rozpietosc = miejsca == 2 ? 0.1 : 1, NazwaCelu = nazwaCelu };
         _liczba.LineHeight = 0.9;
         _zakres = new(Zakresy.Select(z => z.nazwa), _nr);
         _zakres.Zmieniono += i => { _nr = i; Rysuj(); };
-        _wykres.Wybrano += Odczyt;
+        _wykres.Wybrano += p => { Odczyt(p); _legenda.Text = NotatkiZDnia(p.Czas) ?? _opisLinii; };
+        _wykres.WybranoNotatke += n => _legenda.Text = NotatkiZDnia(n.Dzien);
         _pusto.HorizontalTextAlignment = TextAlignment.Center;
         _pusto.HeightRequest = 215;
         _pusto.VerticalTextAlignment = TextAlignment.Center;
@@ -44,15 +52,21 @@ public class WykresSerii : VerticalStackLayout
         Add(_legenda);
     }
 
-    public void Pokaz(List<Punkt> punkty, double? cel)
+    string? NotatkiZDnia(DateTime d)
     {
-        (_punkty, _cel) = (punkty, cel);
+        var n = _notatki.Where(x => x.Dzien.Date == d.Date).Select(Notatki.Opis).ToList();
+        return n.Count == 0 ? null : $"{Zapis.Data(d)}: {string.Join("; ", n)}";
+    }
+
+    public void Pokaz(List<Punkt> punkty, double? cel, List<Notatka>? notatki = null)
+    {
+        (_punkty, _cel, _notatki) = (punkty, cel, notatki ?? new());
         Rysuj();
     }
 
     void Odczyt(Punkt p)
     {
-        Ui.UstawWielka(_liczba, Zapis.Liczba(p.Wartosc), _jednostka);
+        Ui.UstawWielka(_liczba, Zapis.Liczba(p.Wartosc, _miejsca), _jednostka);
         bool ostatni = p.Czas == _punkty[^1].Czas;
         _data.Text = ostatni ? $"{Zapis.DataPelna(p.Czas)}, {Zapis.Temu(p.Czas)}" : p.Czas.ToString("dddd, d MMMM yyyy", Zapis.Pl);
     }
@@ -71,13 +85,14 @@ public class WykresSerii : VerticalStackLayout
         _pusto.Text = $"Brak pomiarów w tym zakresie.\nOstatni: {Zapis.DataPelna(_punkty[^1].Czas)}.";
         if (w.Count == 0) return;
 
-        _wykres.Pokaz(_punkty, od, teraz, _cel);
-        _legenda.Text = (_wykres.MaTrend ? "Linia to trend" : "Trend pojawi się po 3 pomiarach") +
-                        (_wykres.Przerwy > 0 ? ", urywa się po 30 dniach bez pomiaru" : "");
+        _wykres.Pokaz(_punkty, od, teraz, _cel, _notatki);
+        _legenda.Text = _opisLinii = (_wykres.MaTrend ? "Linia to trend" : "Trend pojawi się po 3 pomiarach") +
+                        (_wykres.Przerwy > 0 ? ", urywa się po 30 dniach bez pomiaru" : "") +
+                        (_notatki.Any(n => n.Dzien.Date >= od.Date) ? ". Dotknij kółka u góry, aby przeczytać notatkę" : "");
         _podsumowanie.Children.Clear();
-        Kafel(0, "Zmiana", w.Count > 1 ? Zapis.Zmiana(w[^1].Wartosc - w[0].Wartosc) : "–");
-        Kafel(1, "Najniżej", Zapis.Liczba(w.Min(p => p.Wartosc)));
-        Kafel(2, "Najwyżej", Zapis.Liczba(w.Max(p => p.Wartosc)));
+        Kafel(0, "Zmiana", w.Count > 1 ? Zapis.Zmiana(w[^1].Wartosc - w[0].Wartosc, _miejsca) : "–");
+        Kafel(1, "Najniżej", Zapis.Liczba(w.Min(p => p.Wartosc), _miejsca));
+        Kafel(2, "Najwyżej", Zapis.Liczba(w.Max(p => p.Wartosc), _miejsca));
     }
 
     void Kafel(int nr, string nazwa, string wartosc)

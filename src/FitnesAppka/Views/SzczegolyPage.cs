@@ -31,6 +31,11 @@ public class SzczegolyPage : Strona
         var zrodlo = _p.Zrodlo.Replace("HC", "Health Connect").Replace("CSV", "plik CSV").Replace("Ręcznie", "wpis ręczny").Replace("+", " i ");
         _tresc.Add(Ui.Opis($"{_p.Czas.ToString("dddd, d MMMM yyyy, HH:mm", Zapis.Pl)}. Źródło: {zrodlo}.", 16));
 
+        var notatki = (await Dane.NotatkiAsync()).Where(n => n.Dzien.Date == _p.Czas.Date).ToList();
+        Sekcja("Notatki", null);
+        _tresc.Add(Ui.Lista(notatki.Select(n => (View)Notatki.Wiersz(n, Navigation, zData: false))
+            .Append(Ui.Wiersz("Dodaj notatkę", "np. urlop, choroba, zmiana diety", null, () => Navigation.PushAsync(new NotatkaPage(new Notatka { Dzien = _p.Czas.Date }))))));
+
         if (zCsv.Count > 0)
         {
             Sekcja("Z Renpho", null);
@@ -42,7 +47,7 @@ public class SzczegolyPage : Strona
         var znane = szacunki.Where(s => s.Wartosc is not null).ToList();
         _tresc.Add(znane.Count > 0
             ? Ui.Lista(znane.Select(s => (View)Ui.Wiersz(s.Nazwa == "BMR" ? "Spoczynkowa przemiana (BMR)" : s.Nazwa, null, $"{Zapis.Liczba(s.Wartosc!.Value, s.Jednostka == "kcal" ? 0 : 1)} {s.Jednostka}".Trim())))
-            : Ui.Opis("Podaj wzrost w zakładce Więcej, a policzę BMI.", 16));
+            : Ui.Opis("Podaj wzrost w Ustawieniach, a policzę BMI.", 16));
 
         _tresc.Add(new ContentView { Padding = new Thickness(0, 24, 0, 0), Content = Ui.Tekstowy("Usuń ważenie", UsunAsync, Paleta.Usun) });
     }

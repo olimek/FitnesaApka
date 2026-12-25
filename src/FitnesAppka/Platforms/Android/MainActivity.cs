@@ -22,12 +22,25 @@ public class MainActivity : MauiAppCompatActivity
         }
         if (Window is not null) Window.NavigationBarContrastEnforced = false;
         UstawPaski(Resources!.Configuration!);
+        if (savedInstanceState is null) OtworzZakladke(Intent);
+    }
+
+    protected override void OnNewIntent(Android.Content.Intent? intent)
+    {
+        base.OnNewIntent(intent);
+        OtworzZakladke(intent);
+    }
+
+    static void OtworzZakladke(Android.Content.Intent? intent)
+    {
+        if (intent?.GetIntExtra(Powiadomienia.Zakladka, -1) is >= 0 and var nr) App.PokazZakladke(nr);
     }
 
     public override void OnConfigurationChanged(Configuration newConfig)
     {
         base.OnConfigurationChanged(newConfig);
         UstawPaski(newConfig);
+        Wyglad.Strona.BezZmianyPaska(Window?.DecorView);
     }
 
     /// <summary>Ciemne ikony paska stanu w jasnym motywie, jasne w ciemnym.</summary>

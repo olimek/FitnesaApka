@@ -59,6 +59,16 @@ public static class Zapis
 
     public static string DataPelna(DateTime d) => d.ToString("d MMMM yyyy", Pl);
 
+    /// <summary>8 400 z twardą spacją, zaokrąglone do setek.</summary>
+    public static string Tysiace(double v) => (Math.Round(v / 100) * 100).ToString("#,0", Pl).Replace(' ', '\u00A0');
+
+    /// <summary>"7 h 10 min"</summary>
+    public static string Czas(double minuty)
+    {
+        int m = (int)Math.Round(minuty);
+        return m < 60 ? $"{m} min" : m % 60 == 0 ? $"{m / 60} h" : $"{m / 60} h {m % 60} min";
+    }
+
     public static string Temu(DateTime d)
     {
         int dni = (DateTime.Today - d.Date).Days;

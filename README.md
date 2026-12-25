@@ -8,15 +8,22 @@ C#, .NET 10 MAUI, SQLite (Entity Framework Core).
 
 | Ekran | Co robi |
 |---|---|
-| Masa | ostatnia masa, wykres z trendem (miesiąc / 3 miesiące / rok / całość, odczyt dotykiem), tempo na tydzień, droga do celu, ostatnie ważenia; pociągnięcie w dół synchronizuje Health Connect |
-| Obwody | talia, klatka, biodra, ramię, udo, łydka: zmiana od poprzedniego razu, wykres każdego, mierzenie na jednym ekranie z taśmą |
+| Masa | ostatnia masa, wykres z trendem i notatkami, tempo na tydzień, cel z etapami i prognozą, ostatnie ważenia; pociągnięcie w dół synchronizuje Health Connect |
+| Podsumowanie miesiąca | zmiana masy i obwodów, aktywność, zdjęcia obok siebie, notatki |
+| Kroki, sen i treningi | tygodniowe średnie z Health Connect pod wykresem masy, porównanie tygodni z większą i mniejszą aktywnością |
+| Obwody | 7 obwodów: zmiana, wykres, mierzenie na jednym ekranie; tłuszcz metodą US Navy, talia do wzrostu |
 | Zdjęcia | przód/bok/tył, półprzezroczysty szablon poprzedniego zdjęcia, samowyzwalacz 10 s, suwak przed/po |
-| Ustawienia | cel, wzrost, Health Connect, import CSV, kopia ZIP i jej odtworzenie, eksport CSV |
+| Ustawienia | cel, wzrost, płeć (do wzoru), przypomnienia, zgody Health Connect i synchronizacja w tle, kopia ZIP, CSV |
 
 Wygląd: Material 3 (`UseMaterial3`), własna paleta w `Wyglad/Styl.cs` i `Platforms/Android/Resources/values/colors.xml`.
 
 Trend to lokalna regresja liniowa z wagami Gaussa, liczona osobno dla okresów rozdzielonych przerwą ponad 30 dni.
 Tempo to mediana nachyleń (Theil–Sen) z ostatnich 42 dni; wymaga 3 dni z pomiarem w ciągu co najmniej 14 dni.
+
+Prognoza celu: prosta o tym tempie i pas niepewności średniej z regresji (80%, wahania dobowe przyjęte jako co najmniej 0,5 kg). Zakres dat to przecięcia brzegów pasa z celem.
+Tłuszcz z obwodów: równania gęstości [Hodgdon i Beckett 1984](https://apps.dtic.mil/sti/pdfs/ADA143890.pdf) ([kobiety](https://apps.dtic.mil/sti/pdfs/ADA146456.pdf)) i wzór Siriego. Progi talii do wzrostu: [NICE NG246](https://www.nice.org.uk/guidance/NG246/chapter/Identifying-and-assessing-overweight-obesity-and-central-adiposity).
+
+Synchronizacja w tle (JobScheduler, co ok. 6 h) wymaga zgody Health Connect na odczyt w tle.
 
 Pomiary w odstępie do 60 s są scalane.
 

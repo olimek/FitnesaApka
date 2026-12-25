@@ -17,6 +17,58 @@ namespace FitnesAppka.Data.Migracje
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
+            modelBuilder.Entity("FitnesAppka.Models.Aktywnosc", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("Dzien")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("Kroki")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SenMin")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("TreningMin")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("Treningi")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Dzien")
+                        .IsUnique();
+
+                    b.ToTable("Aktywnosci");
+                });
+
+            modelBuilder.Entity("FitnesAppka.Models.Notatka", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("Dzien")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Powod")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Tekst")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Dzien");
+
+                    b.ToTable("Notatki");
+                });
+
             modelBuilder.Entity("FitnesAppka.Models.Obwod", b =>
                 {
                     b.Property<int>("Id")
@@ -36,6 +88,9 @@ namespace FitnesAppka.Data.Migracje
                         .HasColumnType("REAL");
 
                     b.Property<double?>("Ramie")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("Szyja")
                         .HasColumnType("REAL");
 
                     b.Property<double?>("Talia")

@@ -15,7 +15,7 @@ public class ObwodyPage : Strona
     public ObwodyPage() : base("Obwody")
     {
         _naglowek = Naglowek();
-        Zakladka(new ScrollView { Content = _tresc }, Ui.Plywajacy("Zmierz", "miarka", () => Navigation.PushAsync(new MierzeniePage(_obwody))));
+        Zakladka(new ScrollView { Content = _tresc }, Ui.Plywajacy("Zmierz", "miarka", ZmierzAsync));
     }
 
     protected override async Task OdswiezAsync()
@@ -30,10 +30,12 @@ public class ObwodyPage : Strona
             return;
         }
 
+        _tresc.Add(new ContentView { Content = Ui.Lista(Wskazniki()), Margin = new Thickness(0, 8, 0, 0) });
+
         var lista = Ui.Lista(Miara.Wszystkie.Select(m => (m, s: m.Seria(_obwody))).Where(x => x.s.Count > 0).Select(x => (View)Ui.Wiersz(x.m.Nazwa,
             x.s.Count > 1 ? Zapis.ZmianaOd(x.s[^1].Wartosc - x.s[^2].Wartosc, "cm", x.s[^2].Czas) : Zapis.DataPelna(x.s[^1].Czas),
             $"{Zapis.Liczba(x.s[^1].Wartosc)} cm", () => Navigation.PushAsync(new ObwodPage(x.m, x.s)))));
-        lista.Margin = new Thickness(0, 8, 0, 0);
+        lista.Margin = new Thickness(0, 12, 0, 0);
         _tresc.Add(lista);
 
         var n = Ui.Naglowek("Historia");
@@ -43,6 +45,42 @@ public class ObwodyPage : Strona
             string.Join(", ", Miara.Wszystkie.Where(m => m.Czytaj(o) is not null).Select(m => $"{m.Nazwa.ToLower(Zapis.Pl)} {Zapis.Liczba(m.Czytaj(o)!.Value)}")),
             null, () => UsunAsync(o)))));
     }
+
+    /// <summary>Tłuszcz i talia do wzrostu albo to, czego jeszcze brakuje do ich policzenia.</summary>
+    List<View> Wskazniki()
+    {
+        var wiersze = new List<View>();
+        if (_obwody.All(o => o.Talia is null)) return new() { Ui.Wiersz("Tłuszcz z obwodów", "potrzebny pomiar talii", null, ZmierzAsync) };
+        var (plec, wzrost) = (Ustawienia.Plec, Ustawienia.WzrostCm);
+
+        if (plec is Plec p && wzrost is double h && Sylwetka.SeriaTluszczu(_obwody, p, h) is { Count: > 0 } t)
+            wiersze.Add(Ui.Wiersz("Tłuszcz z obwodów", t.Count > 1 ? Zapis.ZmianaOd(t[^1].Wartosc - t[^2].Wartosc, "pkt proc.", t[^2].Czas) : $"błąd metody ±{Zapis.Liczba(Sylwetka.BladNavy(p))} pkt proc.",
+                $"{Zapis.Liczba(t[^1].Wartosc)} %", () => Navigation.PushAsync(new TluszczPage(t, p))));
+        else
+        {
+            var brak = new List<string>();
+            if (plec is null) brak.Add("płeć");
+            if (wzrost is null) brak.Add("wzrost");
+            if (plec is not null && wzrost is not null || _obwody.All(o => o.Szyja is null)) brak.Add(plec == Plec.Kobieta ? "aktualne obwody szyi i bioder" : "aktualny obwód szyi");
+            wiersze.Add(Ui.Wiersz("Tłuszcz z obwodów", "podaj: " + string.Join(", ", brak), null, async () =>
+            {
+                if (Ustawienia.Plec is null) await Pytania.PlecAsync(this);
+                else if (Ustawienia.WzrostCm is null) { await Pytania.WzrostAsync(Navigation); return; }
+                else { await ZmierzAsync(); return; }
+                await OdswiezAsync();
+            }));
+        }
+
+        if (wzrost is double w)
+        {
+            var s = Sylwetka.SeriaTaliaWzrost(_obwody, w);
+            wiersze.Add(Ui.Wiersz("Talia do wzrostu", TaliaPage.Nazwa(Sylwetka.Strefa(s[^1].Wartosc)), Zapis.Liczba(s[^1].Wartosc, 2), () => Navigation.PushAsync(new TaliaPage(s, w))));
+        }
+        else wiersze.Add(Ui.Wiersz("Talia do wzrostu", "podaj: wzrost", null, () => Pytania.WzrostAsync(Navigation)));
+        return wiersze;
+    }
+
+    Task ZmierzAsync() => Navigation.PushAsync(new MierzeniePage(_obwody));
 
     async Task UsunAsync(Obwod o)
     {
@@ -64,7 +102,7 @@ public class ObwodPage : Strona
     }
 }
 
-/// <summary>Sześć obwodów na jednym ekranie. Dotknięty wiersz rozwija taśmę, resztę można pominąć.</summary>
+/// <summary>Wszystkie obwody na jednym ekranie. Dotknięty wiersz rozwija taśmę, resztę można pominąć.</summary>
 public class MierzeniePage : Strona
 {
     sealed class Pozycja
@@ -121,7 +159,7 @@ public class MierzeniePage : Strona
                 var dalej = Ui.Drugi(p.Ostatni is null ? "Dalej" : "Bez zmian", () => { p.Nowa = p.Miarka.Wartosc; Nastepna(p); return Task.CompletedTask; });
                 dalej.IsEnabled = p.Ostatni is not null;
                 p.Miarka.Zmieniono += () => { p.Nowa = p.Miarka.Wartosc; dalej.Text = "Dalej"; dalej.IsEnabled = true; Odswiez(); };
-                p.Rozwiniecie.Content = new VerticalStackLayout { Padding = new Thickness(18, 0, 18, 18), Spacing = 14, Children = { Ui.Opis(p.Miara.Gdzie, 15), p.Miarka, dalej } };
+                p.Rozwiniecie.Content = new VerticalStackLayout { Padding = new Thickness(18, 0, 18, 18), Spacing = 14, Children = { Ui.Opis(p.Miara.JakMierzyc, 15), p.Miarka, dalej } };
             }
             p.Rozwiniecie.IsVisible = p == wybrana;
         }

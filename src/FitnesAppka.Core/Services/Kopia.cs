@@ -12,8 +12,9 @@ namespace FitnesAppka.Services;
 public static class Kopia
 {
     /// <param name="Ustawienia">Cel, wzrost. Brak w kopiach z wersji 1.0.</param>
+    /// <param name="Notatki">Brak w kopiach sprzed 1.3, tak jak <paramref name="Aktywnosci"/>.</param>
     public record Dane(int Wersja, List<Pomiar> Pomiary, List<Obwod> Obwody, List<Zdjecie> Zdjecia,
-        Dictionary<string, double>? Ustawienia = null);
+        Dictionary<string, double>? Ustawienia = null, List<Notatka>? Notatki = null, List<Aktywnosc>? Aktywnosci = null);
 
     public static async Task UtworzAsync(AppDb db, string katalogZdjec, Stream cel,
         Dictionary<string, double>? ustawienia = null)
@@ -22,7 +23,9 @@ public static class Kopia
             await db.Pomiary.AsNoTracking().ToListAsync(),
             await db.Obwody.AsNoTracking().ToListAsync(),
             await db.Zdjecia.AsNoTracking().ToListAsync(),
-            ustawienia);
+            ustawienia,
+            await db.Notatki.AsNoTracking().ToListAsync(),
+            await db.Aktywnosci.AsNoTracking().ToListAsync());
 
         using var zip = new ZipArchive(cel, ZipArchiveMode.Create, leaveOpen: true);
         await using (var s = zip.CreateEntry("dane.json").Open())
@@ -58,10 +61,14 @@ public static class Kopia
         await db.Pomiary.ExecuteDeleteAsync();
         await db.Obwody.ExecuteDeleteAsync();
         await db.Zdjecia.ExecuteDeleteAsync();
+        await db.Notatki.ExecuteDeleteAsync();
+        await db.Aktywnosci.ExecuteDeleteAsync();
         db.ChangeTracker.Clear();
         db.Pomiary.AddRange(dane.Pomiary);
         db.Obwody.AddRange(dane.Obwody);
         db.Zdjecia.AddRange(dane.Zdjecia);
+        db.Notatki.AddRange(dane.Notatki ?? new());
+        db.Aktywnosci.AddRange(dane.Aktywnosci ?? new());
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         db.ChangeTracker.Clear();

@@ -1,3 +1,4 @@
+using FitnesAppka.Models;
 using FitnesAppka.Services;
 using FitnesAppka.Wyglad;
 
@@ -78,12 +79,22 @@ public class MasaPage : Strona
         var cel = Ustawienia.CelKg;
 
         _tempo.Text = OpisTempa(tempo, stary);
-        _wykres.Pokaz(masa, cel);
+        _wykres.Pokaz(masa, cel, await Dane.NotatkiAsync());
         _tresc.Add(_wykres);
 
         _tresc.Add(Odstep(28));
         _tresc.Add(cel is double c ? Cel(teraz.MasaKg, c, masa, tempo, stary)
             : Ui.Lista(new[] { Ui.Wiersz("Ustaw cel", "Zobaczysz, ile zostało i kiedy tam dojdziesz", null, CelAsync) }));
+
+        var obwody = await Dane.ObwodyAsync();
+        var aktywnosci = await Dane.AktywnosciAsync();
+        var miesiac = Ui.Lista(new[]
+        {
+            Ui.Wiersz("Podsumowanie miesiąca", OpisMiesiaca(masa, obwody), null, () => Navigation.PushAsync(new MiesiacPage())),
+            Ui.Wiersz("Kroki, sen i treningi", OpisAktywnosci(aktywnosci), null, () => Navigation.PushAsync(new AktywnoscPage())),
+        });
+        miesiac.Margin = new Thickness(0, 12, 0, 0);
+        _tresc.Add(miesiac);
 
         var naglowek = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, Margin = new Thickness(0, 20, 0, 4) };
         naglowek.Add(Ui.Naglowek("Ostatnie ważenia"), 0);
@@ -113,15 +124,42 @@ public class MasaPage : Strona
         gora.Add(Ui.Tekst(zostalo < 0.05 ? "Cel osiągnięty" : $"{Zapis.Liczba(zostalo)} kg do celu", 20, Pismo.Mocne), 0);
         gora.Add(Ui.Opis($"cel {Zapis.Liczba(cel)}", 15), 1);
         var s = new VerticalStackLayout { Padding = new Thickness(18, 16), Spacing = 10, Children = { gora, new TasmaCelu(teraz, cel, masa.Min(p => p.Wartosc), masa.Max(p => p.Wartosc)) } };
-        if (OpisCelu(teraz, cel, tempo, stary) is string opis) s.Add(Ui.Opis(opis, 15));
+        if (OpisEtapu(teraz, cel, masa) is string etap) s.Add(Ui.Tekst(etap, 16, Pismo.Srednie));
+        if (OpisCelu(teraz, cel, tempo, stary, masa) is string opis) s.Add(Ui.Opis(opis, 15));
         var pole = Ui.Pole(s, Paleta.Powierzchnia, 22);
         SemanticProperties.SetDescription(pole, $"{Zapis.Liczba(zostalo)} kg do celu {Zapis.Liczba(cel)} kg. Dotknij, aby zmienić cel.");
         Ui.Dotyk(pole, CelAsync);
         return pole;
     }
 
-    Task CelAsync() => Navigation.PushAsync(new WartoscPage("Cel masy", "Jaką masę chcesz osiągnąć?", "kg",
-        Ustawienia.CelKg, _ostatnia ?? 80, 0.5, 30, 300, 26, v => Ustawienia.CelKg = v));
+    Task CelAsync() => Navigation.PushAsync(new CelPage(_ostatnia));
+
+    static string OpisMiesiaca(List<Punkt> masa, List<Obwod> obwody)
+    {
+        var m = DateTime.Today;
+        var czesci = new List<string>();
+        if (ZmianaMiesiaca.Licz(masa, m, MiesiacPage.WsteczMasa) is { } z) czesci.Add($"masa {Zapis.Zmiana(z.Zmiana)} kg");
+        if (ZmianaMiesiaca.Licz(Miara.Wszystkie[0].Seria(obwody), m, MiesiacPage.WsteczObwody) is { } t) czesci.Add($"talia {Zapis.Zmiana(t.Zmiana)} cm");
+        return $"{m.ToString("MMMM", Zapis.Pl)}: " + (czesci.Count > 0 ? string.Join(", ", czesci) : "za mało pomiarów");
+    }
+
+    static string OpisAktywnosci(List<Aktywnosc> dni)
+    {
+        var tydzien = dni.Where(d => d.Dzien < DateTime.Today && d.Dzien >= DateTime.Today.AddDays(-7)).ToList();
+        var czesci = new List<string>();
+        if (tydzien.Average(d => d.Kroki) is double k) czesci.Add($"{Zapis.Tysiace(k)} kroków");
+        if (tydzien.Average(d => d.SenMin) is double s) czesci.Add($"{Zapis.Czas(s)} snu");
+        if (czesci.Count > 0) return $"średnio {string.Join(", ", czesci)} na dobę";
+        return HealthConnectService.Dostepny() && HealthConnectService.JakasAktywnosc ? "brak danych z ostatnich 7 dni" : "połącz, aby zestawić je z masą";
+    }
+
+    static string? OpisEtapu(double teraz, double cel, List<Punkt> masa)
+    {
+        if (Ustawienia.EtapKg is not double krok || Ustawienia.CelStartKg is not double start || Ustawienia.CelOd is not DateTime od) return null;
+        var odCelu = masa.Where(p => p.Czas >= od).Select(p => p.Wartosc).Append(start);
+        if (Etapy.Licz(start, cel, krok, cel < start ? odCelu.Min() : odCelu.Max()) is not { Nastepny: double n } e) return null;
+        return $"Etap {e.Osiagniete + 1} z {e.Progi.Count}: jeszcze {Zapis.Liczba(Math.Abs(teraz - n))} kg do {Zapis.Liczba(n)}";
+    }
 
     static string OpisTempa(Tempo? t, bool stary)
     {
@@ -130,12 +168,18 @@ public class MasaPage : Strona
         return t.Stabilnie ? $"Masa stabilna{okres}" : $"{Zapis.Zmiana(t.NaTydzien)} kg na tydzień{okres}";
     }
 
-    static string? OpisCelu(double teraz, double cel, Tempo? t, bool stary)
+    static string? OpisCelu(double teraz, double cel, Tempo? t, bool stary, List<Punkt> masa)
     {
         if (Math.Abs(teraz - cel) < 0.05) return null;
         if (stary) return "Zważ się, a policzę, kiedy dojdziesz do celu.";
         if (t is null) return null;
-        if (Trend.DataCelu(teraz, cel, t) is DateTime d) return $"W tym tempie ok. {d.ToString("MMMM yyyy", Zapis.Pl)}.";
+        if (Prognoza.Licz(masa, cel) is { } g)
+        {
+            static string M(DateTime d) => d.ToString("MMM yyyy", Zapis.Pl);
+            var srodek = $"W tym tempie: {g.Data.ToString("MMMM yyyy", Zapis.Pl)}. ";
+            if (g.Najpozniej is not DateTime k) return srodek + $"Najwcześniej {M(g.Najwczesniej)}, najpóźniejszej daty nie da się podać: za mało ważeń lub duże wahania.";
+            return M(g.Najwczesniej) == M(k) ? srodek.TrimEnd() : srodek + $"Prawdopodobny zakres: {M(g.Najwczesniej)} – {M(k)}.";
+        }
         return !t.Stabilnie && Math.Sign(cel - teraz) == Math.Sign(t.NaTydzien)
             ? "W tym tempie zajmie to ponad 2 lata." : "Obecne tempo nie prowadzi do celu.";
     }

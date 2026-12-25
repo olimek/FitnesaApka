@@ -1,6 +1,5 @@
 using FitnesAppka.Views;
 using FitnesAppka.Wyglad;
-using Microsoft.EntityFrameworkCore;
 
 namespace FitnesAppka;
 
@@ -28,8 +27,13 @@ public partial class App : Application
 
     static Window Okno()
     {
-        using (var db = Miejsca.Baza())
-            db.Database.Migrate();
+        Miejsca.Przygotuj();
+        // Nie wstrzymuje startu; błąd planowania nie może zablokować aplikacji.
+        _ = Task.Run(async () =>
+        {
+            try { SynchronizacjaWTle.Zaplanuj(); await Powiadomienia.ZaplanujAsync(); }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
+        });
 
         var zakladki = new TabBar();
         foreach (var (tytul, ikona, strona) in new (string, string, Page)[]
@@ -48,6 +52,18 @@ public partial class App : Application
             .Barwa(Shell.TabBarBackgroundColorProperty, Paleta.Powierzchnia).Barwa(Shell.TabBarTitleColorProperty, Paleta.Akcja)
             .Barwa(Shell.TabBarForegroundColorProperty, Paleta.Akcja).Barwa(Shell.TabBarUnselectedColorProperty, Paleta.Przygaszony);
         shell.Items.Add(zakladki);
+        _zakladki = zakladki;
+        PokazZakladke(_naStart);
         return new Window(shell);
+    }
+
+    static TabBar? _zakladki;
+    static int _naStart;
+
+    /// <summary>Dotknięte przypomnienie otwiera właściwą zakładkę, także gdy aplikacja dopiero startuje.</summary>
+    public static void PokazZakladke(int nr)
+    {
+        _naStart = nr;
+        if (_zakladki is not null && nr >= 0 && nr < _zakladki.Items.Count) _zakladki.CurrentItem = _zakladki.Items[nr];
     }
 }

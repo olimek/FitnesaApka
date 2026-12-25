@@ -84,6 +84,8 @@ public sealed class RdzenTests : IDisposable
         await Scalanie.ZapiszAsync(db, CsvImport.Parsuj(Probka));
         db.Obwody.Add(new Obwod { Czas = DateTime.Today, Talia = 90 });
         db.Zdjecia.Add(new Zdjecie { Czas = DateTime.Today, Ujecie = Ujecie.Bok, Plik = "a.jpg" });
+        db.Notatki.Add(new Notatka { Dzien = DateTime.Today, Powod = Powod.Urlop, Tekst = "góry" });
+        db.Aktywnosci.Add(new Aktywnosc { Dzien = DateTime.Today, Kroki = 5000 });
         await db.SaveChangesAsync();
 
         var zip = new MemoryStream();
@@ -98,6 +100,8 @@ public sealed class RdzenTests : IDisposable
         Assert.Equal(3, await nowa.Pomiary.CountAsync());
         Assert.Equal(90, (await nowa.Obwody.SingleAsync()).Talia);
         Assert.Equal(Ujecie.Bok, (await nowa.Zdjecia.SingleAsync()).Ujecie);
+        Assert.Equal("góry", (await nowa.Notatki.SingleAsync()).Tekst);
+        Assert.Equal(5000, (await nowa.Aktywnosci.SingleAsync()).Kroki);
         Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(Path.Combine(zdjecia2, "a.jpg")));
     }
 
@@ -150,16 +154,6 @@ public sealed class RdzenTests : IDisposable
         Assert.Equal(p[^1].Czas, l[^1].Czas);
         Assert.All(l, x => Assert.Equal(80 - (x.Czas - T0).TotalDays / 14, x.Wartosc, 6));
         Assert.Empty(Trend.Linia(p.Take(2).ToList()));
-    }
-
-    [Fact]
-    public void Data_celu_tylko_gdy_tempo_prowadzi_do_celu()
-    {
-        var spadek = new Tempo(-0.5, T0, T0.AddDays(21), 4);
-        Assert.Equal(T0.AddDays(21 + 28), Trend.DataCelu(80, 78, spadek));
-        Assert.Null(Trend.DataCelu(80, 82, spadek));
-        Assert.Null(Trend.DataCelu(80, 20, spadek));
-        Assert.Null(Trend.DataCelu(80, 78, spadek with { NaTydzien = -0.05 }));
     }
 
     [Fact]

@@ -105,20 +105,12 @@ public static class Trend
         return new(Mediana(nachylenia) * 7, dni[0].Czas, dni[^1].Czas, dni.Count);
     }
 
-    /// <summary>Data osiągnięcia celu przy obecnym tempie. Null, gdy tempo jest stabilne, w złą stronę lub to ponad 2 lata.</summary>
-    public static DateTime? DataCelu(double teraz, double cel, Tempo? tempo)
-    {
-        if (tempo is null || tempo.Stabilnie) return null;
-        double tygodnie = (cel - teraz) / tempo.NaTydzien;
-        return tygodnie is > 0 and <= 104 ? tempo.Do.AddDays(tygodnie * 7) : null;
-    }
-
     /// <summary>Jedna wartość na dzień (mediana), żeby powtórzone ważenie nie liczyło się podwójnie.</summary>
-    static List<Punkt> Dzienne(IEnumerable<Punkt> punkty) =>
+    public static List<Punkt> Dzienne(IEnumerable<Punkt> punkty) =>
         punkty.GroupBy(p => p.Czas.Date).OrderBy(g => g.Key)
             .Select(g => new Punkt(g.Min(p => p.Czas), Mediana(g.Select(p => p.Wartosc)))).ToList();
 
-    static double Mediana(IEnumerable<double> v)
+    public static double Mediana(IEnumerable<double> v)
     {
         var s = v.OrderBy(x => x).ToList();
         return s.Count % 2 == 1 ? s[s.Count / 2] : (s[s.Count / 2 - 1] + s[s.Count / 2]) / 2;

@@ -1,4 +1,5 @@
 using Microsoft.Maui.Controls.Shapes;
+using Microsoft.Maui.Platform;
 
 namespace FitnesAppka.Wyglad;
 
@@ -108,6 +109,16 @@ static class Ui
         return g;
     }
 
+    /// <summary>Wiersz z kontrolką po prawej, np. przełącznikiem.</summary>
+    public static Grid WierszZ(string nazwa, string? opis, View kontrolka)
+    {
+        var g = Wiersz(nazwa, opis, null);
+        kontrolka.VerticalOptions = LayoutOptions.Center;
+        SemanticProperties.SetDescription(kontrolka, nazwa);
+        g.Add(kontrolka, 1);
+        return g;
+    }
+
     public static void Dotyk(View v, Func<Task> akcja)
     {
         var t = new TapGestureRecognizer();
@@ -161,6 +172,23 @@ static class Ui
             .Barwa(VisualElement.BackgroundColorProperty, tlo);
 }
 
+/// <summary>Przewijana treść z sekcjami, wspólna dla ekranów z listami.</summary>
+public abstract class StronaSekcji : Strona
+{
+    protected readonly VerticalStackLayout Tresc = new() { Padding = new Thickness(20, 0, 20, 32) };
+
+    protected StronaSekcji(string tytul) : base(tytul) => Content = new ScrollView { Content = Tresc };
+
+    protected void Sekcja(string tytul, string? opis, params View[] wiersze)
+    {
+        var n = Ui.Naglowek(tytul);
+        n.Margin = new Thickness(0, Tresc.Count == 0 ? 8 : 28, 0, opis is null ? 12 : 4);
+        Tresc.Add(n);
+        if (opis is not null) Tresc.Add(new ContentView { Content = Ui.Opis(opis), Padding = new Thickness(0, 0, 0, 12) });
+        if (wiersze.Length > 0) Tresc.Add(Ui.Lista(wiersze));
+    }
+}
+
 /// <summary>Ekran z tłem i kolorem z palety.</summary>
 public abstract class Strona : ContentPage
 {
@@ -170,6 +198,8 @@ public abstract class Strona : ContentPage
         this.Barwa(BackgroundColorProperty, Paleta.Tlo);
         SafeAreaEdges = new SafeAreaEdges(SafeAreaRegions.Container);
         Shell.SetTitleView(this, Ui.Tekst(tytul, 21, Pismo.Mocne));
+        // Dopiero po załadowaniu ekran wisi w oknie razem ze swoim paskiem.
+        Loaded += (_, _) => Dispatcher.Dispatch(() => BezZmianyPaska(Platform.CurrentActivity?.Window?.DecorView));
     }
 
     /// <summary>Ekran zakładki: tytuł i ustawienia w treści zamiast paska, główna czynność na dole.</summary>
@@ -208,6 +238,15 @@ public abstract class Strona : ContentPage
         Ui.Dotyk(pole, () => Navigation.PushAsync(new Views.WiecejPage()));
         g.Add(pole, 1);
         return g;
+    }
+
+    /// <summary>Pasek u góry domyślnie zmienia kolor po przewinięciu, ale tylko w części pod zegarem. Zostawiamy go w kolorze tła.</summary>
+    public static void BezZmianyPaska(Android.Views.View? v)
+    {
+        if (v is Google.Android.Material.AppBar.AppBarLayout pasek)
+            pasek.Background = new Android.Graphics.Drawables.ColorDrawable(Paleta.Tlo.Teraz.ToPlatform());
+        else if (v is Android.Views.ViewGroup g)
+            for (int i = 0; i < g.ChildCount; i++) BezZmianyPaska(g.GetChildAt(i));
     }
 
     protected override async void OnAppearing()

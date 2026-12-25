@@ -6,6 +6,7 @@ public class Obwod
     public int Id { get; set; }
     public DateTime Czas { get; set; }
     public double? Talia { get; set; }
+    public double? Szyja { get; set; }
     public double? Klatka { get; set; }
     public double? Biodra { get; set; }
     public double? Ramie { get; set; }

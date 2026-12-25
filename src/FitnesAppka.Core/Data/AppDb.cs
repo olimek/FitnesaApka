@@ -14,6 +14,8 @@ public class AppDb : DbContext
     public DbSet<Pomiar> Pomiary => Set<Pomiar>();
     public DbSet<Obwod> Obwody => Set<Obwod>();
     public DbSet<Zdjecie> Zdjecia => Set<Zdjecie>();
+    public DbSet<Notatka> Notatki => Set<Notatka>();
+    public DbSet<Aktywnosc> Aktywnosci => Set<Aktywnosc>();
 
     protected override void OnConfiguring(DbContextOptionsBuilder options) =>
         options.UseSqlite($"Data Source={Sciezka}");
@@ -21,6 +23,8 @@ public class AppDb : DbContext
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<Pomiar>().HasIndex(p => p.Czas);
+        model.Entity<Notatka>().HasIndex(n => n.Dzien);
+        model.Entity<Aktywnosc>().HasIndex(a => a.Dzien).IsUnique();
     }
 }
 

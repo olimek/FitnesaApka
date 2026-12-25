@@ -2,7 +2,7 @@ using FitnesAppka.Wyglad;
 
 namespace FitnesAppka.Views;
 
-/// <summary>Ustawienie jednej liczby na taśmie: cel albo wzrost.</summary>
+/// <summary>Ustawienie jednej liczby na taśmie: np. wzrost.</summary>
 public class WartoscPage : Strona
 {
     public WartoscPage(string tytul, string pytanie, string jednostka, double? obecna, double domyslna,
