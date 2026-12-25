@@ -20,7 +20,9 @@ public class AparatPage : ContentPage
         _ujecie = ujecie;
         Title = "Nowe zdjęcie";
         BackgroundColor = Colors.Black;
+        SafeAreaEdges = new SafeAreaEdges(SafeAreaRegions.Container);
         Shell.SetTabBarIsVisible(this, false);
+        Shell.SetTitleView(this, Ui.Tekst(Title, 21, Pismo.Mocne));
 
         var siatka = new Grid { RowDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
         var podglad = new Grid { Children = { _aparat } };

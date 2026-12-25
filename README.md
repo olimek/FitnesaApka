@@ -8,11 +8,12 @@ C#, .NET 10 MAUI, SQLite (Entity Framework Core).
 
 | Ekran | Co robi |
 |---|---|
-| Start | ostatnia masa na taśmie między minimum, maksimum i celem, tempo na tydzień, synchronizacja Health Connect, ważenie ręczne, ostatnie ważenia; dalej historia i szczegóły z szacunkami |
-| Wykresy | masa i obwody, zakresy miesiąc / 3 miesiące / rok / całość, trend, tempo, odczyt pomiaru dotykiem |
-| Obwody | talia, klatka, biodra, ramię, udo, łydka; ustawianie na taśmie, zmiana od poprzedniego razu |
+| Masa | ostatnia masa, wykres z trendem (miesiąc / 3 miesiące / rok / całość, odczyt dotykiem), tempo na tydzień, droga do celu, ostatnie ważenia; pociągnięcie w dół synchronizuje Health Connect |
+| Obwody | talia, klatka, biodra, ramię, udo, łydka: zmiana od poprzedniego razu, wykres każdego, mierzenie na jednym ekranie z taśmą |
 | Zdjęcia | przód/bok/tył, półprzezroczysty szablon poprzedniego zdjęcia, samowyzwalacz 10 s, suwak przed/po |
-| Więcej | cel, wzrost, Health Connect, import CSV, kopia ZIP i jej odtworzenie, eksport CSV |
+| Ustawienia | cel, wzrost, Health Connect, import CSV, kopia ZIP i jej odtworzenie, eksport CSV |
+
+Wygląd: Material 3 (`UseMaterial3`), własna paleta w `Wyglad/Styl.cs` i `Platforms/Android/Resources/values/colors.xml`.
 
 Trend to lokalna regresja liniowa z wagami Gaussa, liczona osobno dla okresów rozdzielonych przerwą ponad 30 dni.
 Tempo to mediana nachyleń (Theil–Sen) z ostatnich 42 dni; wymaga 3 dni z pomiarem w ciągu co najmniej 14 dni.

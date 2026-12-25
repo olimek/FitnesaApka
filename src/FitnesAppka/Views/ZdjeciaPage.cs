@@ -10,7 +10,6 @@ public class ZdjeciaPage : Strona
 {
     readonly Przelacznik _wybor = new(new[] { "Przód", "Bok", "Tył" }, 0);
     readonly Grid _srodek = new();
-    readonly Button _nowe;
     Ujecie _ujecie;
     List<Zdjecie> _zdjecia = new();
     Zdjecie? _przed, _po;
@@ -18,16 +17,15 @@ public class ZdjeciaPage : Strona
     public ZdjeciaPage() : base("Zdjęcia")
     {
         _wybor.Zmieniono += async i => { _ujecie = (Ujecie)i; _przed = _po = null; await Ui.Bezpiecznie(OdswiezAsync); };
-        _nowe = Ui.Glowny("Zrób zdjęcie", NoweAsync);
         var g = new Grid
         {
-            Padding = new Thickness(20, 12, 20, 16), RowSpacing = 12,
-            RowDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) },
+            Padding = new Thickness(20, 4, 20, 90), RowSpacing = 12,
+            RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star) },
         };
-        g.Add(_wybor, 0, 0);
-        g.Add(_srodek, 0, 1);
-        g.Add(_nowe, 0, 2);
-        Content = g;
+        g.Add(Naglowek(), 0, 0);
+        g.Add(_wybor, 0, 1);
+        g.Add(_srodek, 0, 2);
+        Zakladka(g, Ui.Plywajacy("Zrób zdjęcie", "aparat", NoweAsync));
     }
 
     protected override async Task OdswiezAsync()

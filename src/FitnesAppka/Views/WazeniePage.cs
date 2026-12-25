@@ -9,6 +9,7 @@ public class WazeniePage : Strona
 {
     public WazeniePage(double? ostatnia) : base("Dodaj ważenie")
     {
+        Zadanie();
         var data = new DatePicker { Date = DateTime.Today, MaximumDate = DateTime.Today, Format = "d MMMM yyyy", FontFamily = Pismo.Srednie, FontSize = 17 }
             .Barwa(DatePicker.TextColorProperty, Paleta.Atrament);
         var miarka = new Miarka(Math.Round(ostatnia ?? 80, 1), "kg", 0.1, 30, 300, 70, 10);
@@ -21,8 +22,8 @@ public class WazeniePage : Strona
             if (dodane == 0) throw new InvalidOperationException("Ważenie z tą godziną już jest. Usuń je najpierw w szczegółach.");
             await Navigation.PopAsync();
         });
-        // Bez ruchu taśmy zapis powtórzyłby starą albo przykładową masę.
-        zapisz.IsEnabled = false;
+        // Pierwszy raz taśma pokazuje masę przykładową, której nie wolno zapisać przez pomyłkę.
+        zapisz.IsEnabled = ostatnia is not null;
         miarka.Zmieniono += () => zapisz.IsEnabled = true;
 
         var g = new Grid

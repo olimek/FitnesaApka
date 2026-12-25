@@ -28,13 +28,16 @@ static class Ui
     {
         var b = new Button
         {
-            Text = t, FontFamily = Pismo.Mocne, FontSize = 16, CornerRadius = 10,
-            MinimumHeightRequest = 50, Padding = new Thickness(18, 0),
+            Text = t, FontFamily = Pismo.Mocne, FontSize = 16, CornerRadius = 26,
+            HeightRequest = 52, Padding = new Thickness(20, 0),
         };
         b.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(Button.IsEnabled)) b.Opacity = b.IsEnabled ? 1 : 0.4;
         };
+        // Krótkie ugięcie pod palcem: widać, że dotknięcie zadziałało.
+        b.Pressed += (_, _) => b.ScaleToAsync(0.96, 80, Easing.CubicOut);
+        b.Released += (_, _) => b.ScaleToAsync(1, 260, Easing.SpringOut);
         b.Clicked += async (_, _) =>
         {
             // Blokada podwójnego dotknięcia bez ruszania IsEnabled, którym steruje ekran.
@@ -61,6 +64,18 @@ static class Ui
         return b;
     }
 
+    /// <summary>Główna czynność zakładki: przycisk z ikoną i nazwą, zawsze w zasięgu kciuka.</summary>
+    public static Button Plywajacy(string t, string ikona, Func<Task> akcja)
+    {
+        var b = Glowny(t, akcja);
+        (b.HeightRequest, b.CornerRadius, b.Padding) = (58, 20, new Thickness(20, 0, 24, 0));
+        (b.HorizontalOptions, b.VerticalOptions, b.Margin) = (LayoutOptions.End, LayoutOptions.End, new Thickness(20, 16));
+        b.ContentLayout = new Button.ButtonContentLayout(Button.ButtonContentLayout.ImagePosition.Left, 10);
+        b.SetAppTheme<ImageSource>(Button.ImageSourceProperty, ikona + "_jasny.png", ikona + "_ciemny.png");
+        b.Shadow = new Shadow { Brush = Colors.Black, Opacity = 0.18f, Radius = 14, Offset = new Point(0, 4) };
+        return b;
+    }
+
     /// <summary>Pokazuje błąd zamiast zamykać aplikację.</summary>
     public static async Task Bezpiecznie(Func<Task> akcja)
     {
@@ -68,15 +83,13 @@ static class Ui
         catch (Exception ex) { await Shell.Current.DisplayAlertAsync("Nie udało się", ex.Message, "OK"); }
     }
 
-    public static BoxView Kreska() => new BoxView { HeightRequest = 1 }.Barwa(BoxView.ColorProperty, Paleta.Linia);
-
     /// <summary>Wiersz: nazwa z opisem po lewej, wartość po prawej. Z akcją dostaje znak "›" i reaguje na dotyk.</summary>
     public static Grid Wiersz(string nazwa, string? opis, string? wartosc, Func<Task>? akcja = null, Kolor? kolorNazwy = null)
     {
         var g = new Grid
         {
             ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) },
-            ColumnSpacing = 10, MinimumHeightRequest = 56, Padding = new Thickness(0, 8),
+            ColumnSpacing = 10, MinimumHeightRequest = 60, Padding = new Thickness(18, 10),
         };
         var lewo = new VerticalStackLayout { VerticalOptions = LayoutOptions.Center, Spacing = 1 };
         lewo.Add(Tekst(nazwa, 16, Pismo.Srednie, kolorNazwy));
@@ -107,17 +120,31 @@ static class Ui
         v.GestureRecognizers.Add(t);
     }
 
-    /// <summary>Wiersze rozdzielone kreskami.</summary>
+    /// <summary>Wiersze jednej grupy: osobne pola z małym odstępem, zaokrąglone mocniej na końcach grupy.</summary>
     public static VerticalStackLayout Lista(IEnumerable<View> wiersze)
     {
-        var s = new VerticalStackLayout();
-        foreach (var w in wiersze)
+        var s = new VerticalStackLayout { Spacing = 2 };
+        var w = wiersze.ToList();
+        for (int i = 0; i < w.Count; i++)
         {
-            if (s.Count > 0) s.Add(Kreska());
-            s.Add(w);
+            double gora = i == 0 ? 22 : 5, dol = i == w.Count - 1 ? 22 : 5;
+            s.Add(new Border { Content = w[i], StrokeThickness = 0, Padding = 0, StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(gora, gora, dol, dol) } }
+                .Barwa(VisualElement.BackgroundColorProperty, Paleta.Powierzchnia));
         }
         return s;
     }
+
+    /// <summary>Duża liczba z mniejszą, spokojniejszą jednostką.</summary>
+    public static Label Wielka(double rozmiar) => Tekst("", rozmiar, Pismo.Liczby);
+
+    public static void UstawWielka(Label l, string liczba, string jednostka) => l.FormattedText = new FormattedString
+    {
+        Spans =
+        {
+            new Span { Text = liczba, FontSize = l.FontSize, FontFamily = Pismo.Liczby }.Barwa(Span.TextColorProperty, Paleta.Atrament),
+            new Span { Text = " " + jednostka, FontSize = l.FontSize * 0.42, FontFamily = Pismo.Srednie }.Barwa(Span.TextColorProperty, Paleta.Przygaszony),
+        },
+    };
 
     /// <summary>Pusty ekran: co tu będzie i co zrobić.</summary>
     public static VerticalStackLayout Pusto(string naglowek, string opis, params View[] akcje)
@@ -141,6 +168,46 @@ public abstract class Strona : ContentPage
     {
         Title = tytul;
         this.Barwa(BackgroundColorProperty, Paleta.Tlo);
+        SafeAreaEdges = new SafeAreaEdges(SafeAreaRegions.Container);
+        Shell.SetTitleView(this, Ui.Tekst(tytul, 21, Pismo.Mocne));
+    }
+
+    /// <summary>Ekran zakładki: tytuł i ustawienia w treści zamiast paska, główna czynność na dole.</summary>
+    protected void Zakladka(View tresc, Button czynnosc)
+    {
+        Shell.SetNavBarIsVisible(this, false);
+        Content = new Grid { Children = { tresc, czynnosc } };
+        if ((tresc is ContentView t ? t.Content : tresc) is not ScrollView przewijak) return;
+        // Po przewinięciu zostaje sama ikona, żeby nie zasłaniać treści.
+        var nazwa = czynnosc.Text;
+        SemanticProperties.SetDescription(czynnosc, nazwa);
+        przewijak.Scrolled += (_, e) =>
+        {
+            bool sama = e.ScrollY > 24;
+            if (sama == (czynnosc.Text.Length == 0)) return;
+            czynnosc.Text = sama ? "" : nazwa;
+            czynnosc.Padding = sama ? new Thickness(17, 0) : new Thickness(20, 0, 24, 0);
+        };
+    }
+
+    /// <summary>Ekran jednego zadania: bez zakładek, wraca się strzałką albo zapisem.</summary>
+    protected void Zadanie() => Shell.SetTabBarIsVisible(this, false);
+
+    /// <summary>Tytuł zakładki z ikoną ustawień.</summary>
+    protected View Naglowek()
+    {
+        var g = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, HeightRequest = 56 };
+        var tytul = Ui.Tekst(Title, 26, Pismo.Mocne);
+        SemanticProperties.SetHeadingLevel(tytul, SemanticHeadingLevel.Level1);
+        g.Add(tytul, 0);
+        var ikona = new Image { WidthRequest = 24, HeightRequest = 24, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center };
+        ikona.SetAppTheme<ImageSource>(Image.SourceProperty, "ustawienia_jasny.png", "ustawienia_ciemny.png");
+        var pole = Ui.Pole(ikona, Paleta.Powierzchnia, 24);
+        (pole.WidthRequest, pole.HeightRequest, pole.VerticalOptions) = (48, 48, LayoutOptions.Center);
+        SemanticProperties.SetDescription(pole, "Ustawienia");
+        Ui.Dotyk(pole, () => Navigation.PushAsync(new Views.WiecejPage()));
+        g.Add(pole, 1);
+        return g;
     }
 
     protected override async void OnAppearing()
@@ -163,15 +230,15 @@ public class Przelacznik : ContentView
     public Przelacznik(IEnumerable<string> opcje, int wybrana, bool przewijany = false)
     {
         _wybrana = wybrana;
-        Layout uklad = przewijany ? new HorizontalStackLayout { Spacing = 6 } : new Grid { ColumnSpacing = 3 };
+        Layout uklad = przewijany ? new HorizontalStackLayout { Spacing = 6 } : new Grid { ColumnSpacing = 2 };
         foreach (var nazwa in opcje)
         {
             int nr = _opcje.Count;
             var tekst = Ui.Tekst(nazwa, 15, Pismo.Srednie);
             tekst.HorizontalOptions = LayoutOptions.Center;
             tekst.LineBreakMode = LineBreakMode.NoWrap;
-            var pole = Ui.Pole(tekst, Paleta.AkcjaTlo, 8);
-            pole.MinimumHeightRequest = 42;
+            var pole = Ui.Pole(tekst, Paleta.AkcjaTlo, 18);
+            pole.MinimumHeightRequest = 38;
             if (przewijany) pole.Padding = new Thickness(14, 0);
             var t = new TapGestureRecognizer();
             t.Tapped += (_, _) => { if (_wybrana != nr) { Wybierz(nr); Zmieniono?.Invoke(nr); } };
@@ -192,7 +259,7 @@ public class Przelacznik : ContentView
 
     static Border Ramka(View uklad)
     {
-        var r = Ui.Pole(uklad, Paleta.AkcjaTlo, 11);
+        var r = Ui.Pole(uklad, Paleta.AkcjaTlo, 22);
         r.Padding = 3;
         return r;
     }

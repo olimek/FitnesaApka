@@ -1,6 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <color name="colorPrimary">#F1F4F6</color>
-  <color name="colorPrimaryDark">#F1F4F6</color>
+  <color name="colorPrimary">#F6F7F9</color>
+  <color name="colorPrimaryDark">#F6F7F9</color>
   <color name="colorAccent">#1B5E8C</color>
+  <!-- Kolory systemowych okien i zakładek Material 3 z palety aplikacji. -->
+  <color name="m3_sys_color_light_primary">#1B5E8C</color>
+  <color name="m3_sys_color_light_on_primary">#FFFFFF</color>
+  <color name="m3_sys_color_light_secondary_container">#DFE9F1</color>
+  <color name="m3_sys_color_light_on_secondary_container">#14242F</color>
+  <color name="m3_sys_color_light_surface">#F6F7F9</color>
+  <color name="m3_sys_color_light_on_surface">#14242F</color>
+  <color name="m3_sys_color_light_on_surface_variant">#52636F</color>
+  <color name="m3_sys_color_light_surface_container">#FFFFFF</color>
+  <color name="m3_sys_color_light_surface_container_high">#FFFFFF</color>
+  <color name="m3_sys_color_light_surface_container_highest">#DFE9F1</color>
+  <color name="m3_sys_color_light_primary_container">#DFE9F1</color>
+  <color name="m3_sys_color_light_on_primary_container">#14242F</color>
+  <color name="m3_sys_color_dark_primary">#8CC8F0</color>
+  <color name="m3_sys_color_dark_on_primary">#0B2436</color>
+  <color name="m3_sys_color_dark_secondary_container">#1F2F3C</color>
+  <color name="m3_sys_color_dark_on_secondary_container">#EDF3F7</color>
+  <color name="m3_sys_color_dark_surface">#0D141A</color>
+  <color name="m3_sys_color_dark_on_surface">#EDF3F7</color>
+  <color name="m3_sys_color_dark_on_surface_variant">#A3B4C0</color>
+  <color name="m3_sys_color_dark_surface_container">#18222B</color>
+  <color name="m3_sys_color_dark_surface_container_high">#18222B</color>
+  <color name="m3_sys_color_dark_surface_container_highest">#1F2F3C</color>
+  <color name="m3_sys_color_dark_primary_container">#1F2F3C</color>
+  <color name="m3_sys_color_dark_on_primary_container">#EDF3F7</color>
 </resources>

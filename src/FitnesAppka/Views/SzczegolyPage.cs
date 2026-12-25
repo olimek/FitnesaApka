@@ -25,7 +25,9 @@ public class SzczegolyPage : Strona
         var zCsv = _p.Dodatkowe is null ? new() : JsonSerializer.Deserialize<Dictionary<string, string>>(_p.Dodatkowe)!;
 
         _tresc.Children.Clear();
-        _tresc.Add(Ui.Tekst($"{Zapis.Liczba(_p.MasaKg, 2)} kg", 56, Pismo.Liczby));
+        var liczba = Ui.Wielka(64);
+        Ui.UstawWielka(liczba, Zapis.Liczba(_p.MasaKg, 2), "kg");
+        _tresc.Add(liczba);
         var zrodlo = _p.Zrodlo.Replace("HC", "Health Connect").Replace("CSV", "plik CSV").Replace("Ręcznie", "wpis ręczny").Replace("+", " i ");
         _tresc.Add(Ui.Opis($"{_p.Czas.ToString("dddd, d MMMM yyyy, HH:mm", Zapis.Pl)}. Źródło: {zrodlo}.", 16));
 
@@ -48,9 +50,9 @@ public class SzczegolyPage : Strona
     void Sekcja(string tytul, string? opis)
     {
         var n = Ui.Naglowek(tytul);
-        n.Margin = new Thickness(0, 28, 0, 4);
+        n.Margin = new Thickness(0, 28, 0, 10);
         _tresc.Add(n);
-        if (opis is not null) _tresc.Add(Ui.Opis(opis));
+        if (opis is not null) _tresc.Add(new ContentView { Content = Ui.Opis(opis), Padding = new Thickness(0, 0, 0, 12) });
     }
 
     async Task UsunAsync()

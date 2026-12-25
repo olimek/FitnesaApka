@@ -34,9 +34,7 @@ public partial class App : Application
         var zakladki = new TabBar();
         foreach (var (tytul, ikona, strona) in new (string, string, Page)[]
                  {
-                     ("Start", "tab_start", new StartPage()), ("Wykresy", "tab_wykresy", new WykresyPage()),
-                     ("Obwody", "tab_obwody", new ObwodyPage()), ("Zdjęcia", "tab_zdjecia", new ZdjeciaPage()),
-                     ("Więcej", "tab_wiecej", new WiecejPage()),
+                     ("Masa", "tab_masa", new MasaPage()), ("Obwody", "tab_obwody", new ObwodyPage()), ("Zdjęcia", "tab_zdjecia", new ZdjeciaPage()),
                  })
             zakladki.Items.Add(new Tab
             {

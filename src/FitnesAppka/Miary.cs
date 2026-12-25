@@ -56,13 +56,4 @@ public static class Liczby
             return v;
         throw new FormatException($"Podaj liczbę od {min:0} do {max:0} {jednostka}.");
     }
-
-    /// <summary>Pyta o liczbę. (false, _) = anulowano, (true, null) = wyczyszczono pole.</summary>
-    public static async Task<(bool ok, double? wartosc)> ZapytajAsync(string tytul, string opis, double? obecna, double min, double max, string jednostka)
-    {
-        var t = await Shell.Current.DisplayPromptAsync(tytul, opis, "Zapisz", "Anuluj", keyboard: Keyboard.Numeric,
-            initialValue: obecna is double o ? Zapis.Liczba(o, o % 1 == 0 ? 0 : 1) : "");
-        if (t is null) return (false, null);
-        return string.IsNullOrWhiteSpace(t) ? (true, null) : (true, Czytaj(t, min, max, jednostka));
-    }
 }

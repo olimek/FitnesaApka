@@ -8,46 +8,38 @@ namespace FitnesAppka.Views;
 /// <summary>Ostatnie obwody ze zmianą i historia wpisów.</summary>
 public class ObwodyPage : Strona
 {
-    readonly VerticalStackLayout _tresc = new() { Padding = new Thickness(20, 12, 20, 32) };
+    readonly VerticalStackLayout _tresc = new() { Padding = new Thickness(20, 4, 20, 100) };
+    readonly View _naglowek;
+    List<Obwod> _obwody = new();
 
-    public ObwodyPage() : base("Obwody") => Content = new ScrollView { Content = _tresc };
+    public ObwodyPage() : base("Obwody")
+    {
+        _naglowek = Naglowek();
+        Zakladka(new ScrollView { Content = _tresc }, Ui.Plywajacy("Zmierz", "miarka", () => Navigation.PushAsync(new MierzeniePage(_obwody))));
+    }
 
     protected override async Task OdswiezAsync()
     {
-        var obwody = await Dane.ObwodyAsync();
-        var zmierz = Ui.Glowny("Zmierz obwody", () => Navigation.PushAsync(new MierzeniePage(obwody)));
+        _obwody = await Dane.ObwodyAsync();
         _tresc.Children.Clear();
-        if (obwody.Count == 0)
+        _tresc.Add(_naglowek);
+        if (_obwody.Count == 0)
         {
             _tresc.Add(Ui.Pusto("Zmierz się taśmą",
-                "Sześć obwodów, ok. minuty. Mierz co 2–4 tygodnie, rano, zawsze w tych samych miejscach. Każdy możesz pominąć.", zmierz));
+                "Obwody pokazują zmiany, których waga nie widzi. Mierz co 2–4 tygodnie, rano, zawsze w tych samych miejscach."));
             return;
         }
 
-        _tresc.Add(zmierz);
-        var wiersze = new List<View>();
-        for (int i = 0; i < Miara.Wszystkie.Length; i++)
-        {
-            int nr = i + 1;
-            var s = Miara.Wszystkie[i].Seria(obwody);
-            if (s.Count == 0) continue;
-            wiersze.Add(Ui.Wiersz(Miara.Wszystkie[i].Nazwa,
-                s.Count > 1 ? Zapis.ZmianaOd(s[^1].Wartosc - s[^2].Wartosc, "cm", s[^2].Czas) : Zapis.DataPelna(s[^1].Czas),
-                $"{Zapis.Liczba(s[^1].Wartosc)} cm", () =>
-                {
-                    WykresyPage.Nastepna = nr;
-                    Shell.Current.CurrentItem.CurrentItem = Shell.Current.CurrentItem.Items[1];
-                    return Task.CompletedTask;
-                }));
-        }
-        var lista = Ui.Lista(wiersze);
-        lista.Margin = new Thickness(0, 12, 0, 0);
+        var lista = Ui.Lista(Miara.Wszystkie.Select(m => (m, s: m.Seria(_obwody))).Where(x => x.s.Count > 0).Select(x => (View)Ui.Wiersz(x.m.Nazwa,
+            x.s.Count > 1 ? Zapis.ZmianaOd(x.s[^1].Wartosc - x.s[^2].Wartosc, "cm", x.s[^2].Czas) : Zapis.DataPelna(x.s[^1].Czas),
+            $"{Zapis.Liczba(x.s[^1].Wartosc)} cm", () => Navigation.PushAsync(new ObwodPage(x.m, x.s)))));
+        lista.Margin = new Thickness(0, 8, 0, 0);
         _tresc.Add(lista);
 
         var n = Ui.Naglowek("Historia");
-        n.Margin = new Thickness(0, 28, 0, 4);
+        n.Margin = new Thickness(0, 28, 0, 12);
         _tresc.Add(n);
-        _tresc.Add(Ui.Lista(obwody.Select(o => (View)Ui.Wiersz(Zapis.DataPelna(o.Czas),
+        _tresc.Add(Ui.Lista(_obwody.Select(o => (View)Ui.Wiersz(Zapis.DataPelna(o.Czas),
             string.Join(", ", Miara.Wszystkie.Where(m => m.Czytaj(o) is not null).Select(m => $"{m.Nazwa.ToLower(Zapis.Pl)} {Zapis.Liczba(m.Czytaj(o)!.Value)}")),
             null, () => UsunAsync(o)))));
     }
@@ -61,74 +53,104 @@ public class ObwodyPage : Strona
     }
 }
 
-/// <summary>Sześć obwodów po kolei, każdy na taśmie ustawionej na ostatnią wartość.</summary>
+/// <summary>Wykres jednego obwodu.</summary>
+public class ObwodPage : Strona
+{
+    public ObwodPage(Miara miara, List<Punkt> seria) : base(miara.Nazwa)
+    {
+        var w = new WykresSerii("cm") { Padding = new Thickness(20, 8, 20, 32) };
+        w.Pokaz(seria, null);
+        Content = new ScrollView { Content = w };
+    }
+}
+
+/// <summary>Sześć obwodów na jednym ekranie. Dotknięty wiersz rozwija taśmę, resztę można pominąć.</summary>
 public class MierzeniePage : Strona
 {
-    readonly List<Obwod> _dotad;
-    readonly Obwod _nowy = new();
-    readonly Label _nazwa = Ui.Tekst("", 34, Pismo.Mocne);
-    readonly Label _gdzie = Ui.Opis("", 17);
-    readonly Label _poprzednio = Ui.Opis("", 16);
-    readonly ContentView _miejsceMiarki = new() { VerticalOptions = LayoutOptions.Center };
-    readonly ProgressBar _postep = new ProgressBar { HeightRequest = 4 }.Barwa(ProgressBar.ProgressColorProperty, Paleta.Akcja);
-    readonly Button _dalej, _pomin;
-    Miarka _miarka = null!;
-    int _krok;
-
-    public MierzeniePage(List<Obwod> dotad) : base("Obwody")
+    sealed class Pozycja
     {
-        _dotad = dotad;
-        _dalej = Ui.Glowny("Dalej", () => { Miara.Wszystkie[_krok].Zapisz(_nowy, _miarka.Wartosc); return NastepnyAsync(); });
-        _pomin = Ui.Tekstowy("Pomiń", NastepnyAsync);
+        public required Miara Miara;
+        public required Punkt? Ostatni;
+        public required Label Wartosc;
+        public required ContentView Rozwiniecie;
+        public Miarka? Miarka;
+        public double? Nowa;
+    }
 
-        var g = new Grid
+    readonly List<Pozycja> _pozycje = new();
+    readonly Button _zapisz;
+
+    public MierzeniePage(List<Obwod> dotad) : base("Nowe obwody")
+    {
+        Zadanie();
+        var wiersze = new List<View>();
+        foreach (var m in Miara.Wszystkie)
         {
-            Padding = new Thickness(20, 4, 20, 24), RowSpacing = 14,
-            RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) },
-        };
-        var przyciski = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }, ColumnSpacing = 12 };
-        przyciski.Add(_pomin, 0);
-        przyciski.Add(_dalej, 1);
-        g.Add(_postep, 0, 0);
-        g.Add(new VerticalStackLayout { Spacing = 4, Children = { _nazwa, _gdzie, _poprzednio } }, 0, 1);
-        g.Add(_miejsceMiarki, 0, 2);
-        g.Add(przyciski, 0, 3);
+            var ostatni = m.Seria(dotad).Select(p => (Punkt?)p).LastOrDefault();
+            var p = new Pozycja { Miara = m, Ostatni = ostatni, Wartosc = Ui.Tekst("", 19, Pismo.Liczby), Rozwiniecie = new ContentView { IsVisible = false } };
+            var naglowek = new Grid
+            {
+                ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, MinimumHeightRequest = 60, Padding = new Thickness(18, 10),
+                BackgroundColor = Colors.Transparent,
+            };
+            naglowek.Add(Ui.Tekst(m.Nazwa, 17, Pismo.Srednie), 0);
+            naglowek.Add(p.Wartosc, 1);
+            Ui.Dotyk(naglowek, () => { Rozwin(p.Rozwiniecie.IsVisible ? null : p); return Task.CompletedTask; });
+            wiersze.Add(new VerticalStackLayout { Children = { naglowek, p.Rozwiniecie } });
+            _pozycje.Add(p);
+        }
+        _zapisz = Ui.Glowny("", ZapiszAsync);
+        _zapisz.Margin = new Thickness(20, 8, 20, 20);
+        var lista = Ui.Lista(wiersze);
+        lista.Padding = new Thickness(20, 8, 20, 12);
+        var g = new Grid { RowDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
+        g.Add(new ScrollView { Content = lista }, 0, 0);
+        g.Add(_zapisz, 0, 1);
         Content = g;
-        PokazKrok();
+        Rozwin(_pozycje[0]);
     }
 
-    void PokazKrok()
+    void Rozwin(Pozycja? wybrana)
     {
-        var m = Miara.Wszystkie[_krok];
-        var ostatni = m.Seria(_dotad).Select(p => (Punkt?)p).LastOrDefault();
-        Title = $"Obwód {_krok + 1} z {Miara.Wszystkie.Length}";
-        _postep.Progress = (_krok + 1.0) / Miara.Wszystkie.Length;
-        _nazwa.Text = m.Nazwa;
-        _gdzie.Text = m.Gdzie;
-        _poprzednio.Text = ostatni is Punkt o ? $"Poprzednio {Zapis.Liczba(o.Wartosc)} cm, {Zapis.Data(o.Czas)}." : "";
-        _miarka = new Miarka(ostatni?.Wartosc ?? m.Start, "cm", 0.5, 10, 250, 26, 10);
-        _miejsceMiarki.Content = _miarka;
-        // Pierwszy raz: przykładowej wartości nie da się zapisać przez pomyłkę.
-        _dalej.IsEnabled = ostatni is not null;
-        _miarka.Zmieniono += () => _dalej.IsEnabled = true;
-        _dalej.Text = _krok == Miara.Wszystkie.Length - 1 ? "Zapisz obwody" : "Dalej";
+        foreach (var p in _pozycje)
+        {
+            if (p == wybrana && p.Miarka is null)
+            {
+                p.Miarka = new Miarka(p.Ostatni?.Wartosc ?? p.Miara.Start, "cm", 0.5, 10, 250, 26, 10, 48);
+                // Samo rozwinięcie niczego nie zapisuje; liczy się ustawienie taśmy albo "Bez zmian".
+                var dalej = Ui.Drugi(p.Ostatni is null ? "Dalej" : "Bez zmian", () => { p.Nowa = p.Miarka.Wartosc; Nastepna(p); return Task.CompletedTask; });
+                dalej.IsEnabled = p.Ostatni is not null;
+                p.Miarka.Zmieniono += () => { p.Nowa = p.Miarka.Wartosc; dalej.Text = "Dalej"; dalej.IsEnabled = true; Odswiez(); };
+                p.Rozwiniecie.Content = new VerticalStackLayout { Padding = new Thickness(18, 0, 18, 18), Spacing = 14, Children = { Ui.Opis(p.Miara.Gdzie, 15), p.Miarka, dalej } };
+            }
+            p.Rozwiniecie.IsVisible = p == wybrana;
+        }
+        Odswiez();
     }
 
-    async Task NastepnyAsync()
+    void Nastepna(Pozycja p) => Rozwin(_pozycje.SkipWhile(x => x != p).Skip(1).FirstOrDefault(x => x.Nowa is null));
+
+    void Odswiez()
     {
-        if (++_krok < Miara.Wszystkie.Length)
+        foreach (var p in _pozycje)
         {
-            PokazKrok();
-            return;
+            p.Wartosc.IsVisible = !p.Rozwiniecie.IsVisible;
+            p.Wartosc.Text = p.Nowa is double v ? $"{Zapis.Liczba(v)} cm" : p.Ostatni is Punkt o ? Zapis.Liczba(o.Wartosc) : "–";
+            p.Wartosc.Barwa(Label.TextColorProperty, p.Nowa is null ? Paleta.Przygaszony : Paleta.Akcja);
         }
-        _krok--;
-        if (Miara.Wszystkie.Any(m => m.Czytaj(_nowy) is not null))
-        {
-            _nowy.Czas = DateTime.Now;
-            using var db = Miejsca.Baza();
-            db.Obwody.Add(_nowy);
-            await db.SaveChangesAsync();
-        }
+        int ile = _pozycje.Count(p => p.Nowa is not null);
+        _zapisz.IsEnabled = ile > 0;
+        _zapisz.Text = ile == 0 ? "Ustaw co najmniej jeden obwód" : $"Zapisz {Zapis.Ile(ile, "obwód", "obwody", "obwodów")}";
+    }
+
+    async Task ZapiszAsync()
+    {
+        var nowy = new Obwod { Czas = DateTime.Now };
+        foreach (var p in _pozycje)
+            if (p.Nowa is double v) p.Miara.Zapisz(nowy, v);
+        using var db = Miejsca.Baza();
+        db.Obwody.Add(nowy);
+        await db.SaveChangesAsync();
         await Navigation.PopAsync();
     }
 }

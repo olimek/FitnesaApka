@@ -12,14 +12,14 @@ public static class Paleta
 {
     static Kolor K(string jasny, string ciemny) => new(Color.FromArgb(jasny), Color.FromArgb(ciemny));
 
-    public static readonly Kolor Tlo = K("#F1F4F6", "#101C26");
-    public static readonly Kolor Powierzchnia = K("#FFFFFF", "#1A2935");
+    public static readonly Kolor Tlo = K("#F6F7F9", "#0D141A");
+    public static readonly Kolor Powierzchnia = K("#FFFFFF", "#18222B");
     public static readonly Kolor Atrament = K("#14242F", "#EDF3F7");
     public static readonly Kolor Przygaszony = K("#52636F", "#A3B4C0");
-    public static readonly Kolor Linia = K("#D2DBE1", "#2D3F4D");
+    public static readonly Kolor Linia = K("#DDE3E8", "#26333E");
     public static readonly Kolor Akcja = K("#1B5E8C", "#8CC8F0");
     public static readonly Kolor NaAkcji = K("#FFFFFF", "#0B2436");
-    public static readonly Kolor AkcjaTlo = K("#DCE8F0", "#223747");
+    public static readonly Kolor AkcjaTlo = K("#DFE9F1", "#1F2F3C");
     public static readonly Kolor Seria = K("#1F6FB8", "#4A9BE0");
     public static readonly Kolor Usun = K("#B3261E", "#F2A9A3");
     /// <summary>Żółć taśmy mierniczej. Tylko tam, gdzie pokazujemy lub ustawiamy pomiar.</summary>

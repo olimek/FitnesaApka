@@ -20,7 +20,7 @@ public class HistoriaPage : Strona
         _lista.GroupHeaderTemplate = new DataTemplate(() =>
         {
             var l = Ui.Naglowek("");
-            l.Margin = new Thickness(20, 20, 20, 4);
+            l.Margin = new Thickness(20, 24, 20, 6);
             l.SetBinding(Label.TextProperty, nameof(Miesiac.Nazwa));
             return l;
         });

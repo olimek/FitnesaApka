@@ -8,7 +8,7 @@ public class WiecejPage : Strona
 {
     readonly VerticalStackLayout _tresc = new() { Padding = new Thickness(20, 0, 20, 32) };
 
-    public WiecejPage() : base("Więcej") => Content = new ScrollView { Content = _tresc };
+    public WiecejPage() : base("Ustawienia") => Content = new ScrollView { Content = _tresc };
 
     protected override async Task OdswiezAsync()
     {
@@ -20,14 +20,14 @@ public class WiecejPage : Strona
         Sekcja("Ty",
             Ui.Wiersz("Cel masy", null, cel is double c ? $"{Zapis.Liczba(c)} kg" : "Ustaw", async () =>
             {
-                var (ok, v) = await Liczby.ZapytajAsync("Cel masy", "Kilogramy. Puste pole usuwa cel.", cel, 30, 300, "kg");
-                if (ok) { Ustawienia.CelKg = v; await OdswiezAsync(); }
+                await Navigation.PushAsync(new WartoscPage("Cel masy", "Jaką masę chcesz osiągnąć?", "kg", cel,
+                    pomiary.FirstOrDefault()?.MasaKg ?? 80, 0.5, 30, 300, 26, v => Ustawienia.CelKg = v));
             }),
             Ui.Wiersz("Wzrost", wzrost is null && zBmi is not null ? "odczytany z BMI w pliku Renpho" : "do obliczenia BMI",
                 (wzrost ?? zBmi) is double h ? $"{h:0} cm" : "Ustaw", async () =>
                 {
-                    var (ok, v) = await Liczby.ZapytajAsync("Wzrost", "Centymetry.", wzrost ?? zBmi, 100, 250, "cm");
-                    if (ok) { Ustawienia.WzrostCm = v; await OdswiezAsync(); }
+                    await Navigation.PushAsync(new WartoscPage("Wzrost", "Potrzebny do obliczenia BMI.", "cm", wzrost,
+                        Math.Round(zBmi ?? 175), 0.5, 100, 250, 26, v => Ustawienia.WzrostCm = v));
                 }));
         Sekcja("Dane z wagi",
             Ui.Wiersz("Health Connect", Dane.MoznaCicho ? "połączono, synchronizuje się przy starcie" : "brak zgody na odczyt masy", null,
@@ -49,7 +49,7 @@ public class WiecejPage : Strona
     void Sekcja(string tytul, params View[] wiersze)
     {
         var n = Ui.Naglowek(tytul);
-        n.Margin = new Thickness(0, _tresc.Count == 0 ? 8 : 28, 0, 2);
+        n.Margin = new Thickness(0, _tresc.Count == 0 ? 8 : 28, 0, 12);
         _tresc.Add(n);
         _tresc.Add(Ui.Lista(wiersze));
     }
