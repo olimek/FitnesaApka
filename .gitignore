@@ -2,8 +2,13 @@ bin/
 obj/
 .vs/
 *.db
+*.db3
 *.db-shm
 *.db-wal
-# Dane osobiste: eksporty pomiarów nie trafiają do repo
-Resources/Raw/*.csv
+*.apk
+*.keystore
+*.jks
+# Dane osobiste: eksporty, kopie i zdjęcia nie trafiają do repo
 *.csv
+*.zip
+*.jpg
