@@ -6,37 +6,45 @@ using Microsoft.Maui.Controls.Shapes;
 
 namespace FitnesAppka.Views;
 
-/// <summary>Aparat z półprzezroczystym szablonem poprzedniego zdjęcia i samowyzwalaczem 10 s.</summary>
+/// <summary>Aparat z półprzezroczystym szablonem poprzedniego zdjęcia i samowyzwalaczem 10 s. Szablon można zmienić, przygasić albo wyłączyć.</summary>
 public class AparatPage : ContentPage
 {
     readonly CameraView _aparat = new();
     readonly Label _licznik = new() { FontSize = 120, FontFamily = Pismo.Liczby, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center, TextColor = Colors.White };
     readonly Ujecie _ujecie;
+    readonly List<Zdjecie> _dotad;
+    readonly Image _szablon = new() { Aspect = Aspect.AspectFit, InputTransparent = true };
+    readonly Label _opisSzablonu = new() { FontSize = 15, FontFamily = Pismo.Srednie, TextColor = Colors.White, VerticalOptions = LayoutOptions.Center };
+    readonly Slider _moc = new()
+    {
+        Minimum = 0, Maximum = 0.8, MinimumTrackColor = Paleta.Akcja.Ciemny, MaximumTrackColor = Color.FromArgb("#5A6670"),
+        ThumbColor = Paleta.Akcja.Ciemny, VerticalOptions = LayoutOptions.Center,
+    };
     IReadOnlyList<CameraInfo> _kamery = new List<CameraInfo>();
     bool _zajety, _zamkniety;
+    const string KluczMocy = "szablon_moc";
 
-    public AparatPage(Ujecie ujecie, Zdjecie? poprzednie)
+    public AparatPage(Ujecie ujecie, List<Zdjecie> dotad)
     {
         _ujecie = ujecie;
+        _dotad = dotad;
         Title = "Nowe zdjęcie";
         BackgroundColor = Colors.Black;
         SafeAreaEdges = new SafeAreaEdges(SafeAreaRegions.Container);
         Shell.SetTabBarIsVisible(this, false);
         Shell.SetTitleView(this, Ui.Tekst(Title, 21, Pismo.Mocne));
 
-        var siatka = new Grid { RowDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
-        var podglad = new Grid { Children = { _aparat } };
-        if (poprzednie is not null)
-        {
-            var szablon = new Image
-            {
-                Source = ImageSource.FromFile(System.IO.Path.Combine(Miejsca.Zdjecia, poprzednie.Plik)),
-                Opacity = 0.35, Aspect = Aspect.AspectFit, InputTransparent = true,
-            };
-            podglad.Add(szablon);
-        }
+        var siatka = new Grid { RowDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) } };
+        var podglad = new Grid { Children = { _aparat, _szablon } };
         podglad.Add(_licznik);
         siatka.Add(podglad, 0, 0);
+        if (dotad.Count > 0) siatka.Add(PasekSzablonu(), 0, 1);
+        // Podgląd przedniego aparatu jest lustrzany, a zapisane zdjęcie nie. Szablon musi pasować do podglądu.
+        _aparat.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(CameraView.SelectedCamera))
+                _szablon.ScaleX = _aparat.SelectedCamera?.Position == CameraPosition.Front ? -1 : 1;
+        };
 
         var spust = new Border
         {
@@ -53,8 +61,41 @@ public class AparatPage : ContentPage
         dol.Add(Narzedzie("samowyzwalacz.png", "Za 10 s", () => ZrobAsync(10)), 0);
         dol.Add(spust, 1);
         dol.Add(Narzedzie("zmien_aparat.png", "Zmień aparat", ZmienAsync), 2);
-        siatka.Add(dol, 0, 1);
+        siatka.Add(dol, 0, 2);
         Content = siatka;
+    }
+
+    View PasekSzablonu()
+    {
+        _moc.ValueChanged += (_, e) => _szablon.Opacity = e.NewValue;
+        _moc.DragCompleted += (_, _) => Preferences.Default.Set(KluczMocy, _moc.Value);
+        _moc.Value = Preferences.Default.Get(KluczMocy, 0.35);
+        SemanticProperties.SetDescription(_moc, "Widoczność szablonu");
+        var wybor = new ContentView { Content = _opisSzablonu, MinimumHeightRequest = 48 };
+        Ui.Dotyk(wybor, WybierzSzablonAsync);
+        var g = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }, ColumnSpacing = 12, Padding = new Thickness(20, 8, 20, 0) };
+        g.Add(wybor, 0);
+        g.Add(_moc, 1);
+        Szablon(_dotad[^1]);
+        return g;
+    }
+
+    void Szablon(Zdjecie? z)
+    {
+        _szablon.Source = z is null ? null : ImageSource.FromFile(System.IO.Path.Combine(Miejsca.Zdjecia, z.Plik));
+        _szablon.IsVisible = _moc.IsVisible = z is not null;
+        _opisSzablonu.Text = (z is null ? "Bez szablonu" : $"Szablon: {Zapis.Data(z.Czas)}") + "  ›";
+        SemanticProperties.SetDescription(_opisSzablonu, z is null ? "Bez szablonu. Dotknij, aby wybrać zdjęcie." : $"Szablon ze zdjęcia {Zapis.DataPelna(z.Czas)}. Dotknij, aby zmienić.");
+    }
+
+    async Task WybierzSzablonAsync()
+    {
+        const string bez = "Bez szablonu";
+        var opcje = _dotad.Select(z => z.Czas.ToString("d MMM yyyy, HH:mm", Zapis.Pl)).Reverse().ToArray();
+        var wybor = await DisplayActionSheetAsync("Zdjęcie jako szablon", "Anuluj", null, opcje.Prepend(bez).ToArray());
+        int nr = Array.IndexOf(opcje, wybor);
+        if (wybor == bez) Szablon(null);
+        else if (nr >= 0) Szablon(_dotad[_dotad.Count - 1 - nr]);
     }
 
     static View Narzedzie(string ikona, string opis, Func<Task> akcja)

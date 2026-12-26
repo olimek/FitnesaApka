@@ -122,6 +122,9 @@ namespace FitnesAppka.Data.Migracje
                     b.Property<double>("MasaKg")
                         .HasColumnType("REAL");
 
+                    b.Property<int>("Stan")
+                        .HasColumnType("INTEGER");
+
                     b.Property<double?>("TluszczProc")
                         .HasColumnType("REAL");
 

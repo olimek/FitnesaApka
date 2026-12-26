@@ -16,8 +16,10 @@ public class WazeniePage : Strona
         var zapisz = Ui.Glowny("Zapisz ważenie", async () =>
         {
             var dzien = data.Date ?? DateTime.Today;
-            using var db = Miejsca.Baza();
             var czas = dzien.Date == DateTime.Today ? DateTime.Now : dzien.Date.AddHours(8);
+            if (Kontrola.Masa(Dane.Masa(await Dane.PomiaryAsync()), new(czas, miarka.Wartosc)) is { } o
+                && !await DisplayAlertAsync("Na pewno?", Dane.Opisz(miarka.Wartosc, o, "kg") + ".", "Zapisz", "Popraw")) return;
+            using var db = Miejsca.Baza();
             var (dodane, _) = await Scalanie.ZapiszAsync(db, new[] { new Pomiar { Czas = czas, MasaKg = miarka.Wartosc, Zrodlo = "Ręcznie" } });
             if (dodane == 0) throw new InvalidOperationException("Ważenie z tą godziną już jest. Usuń je najpierw w szczegółach.");
             await Navigation.PopAsync();

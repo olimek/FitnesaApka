@@ -1,5 +1,8 @@
 namespace FitnesAppka.Models;
 
+/// <summary>Czy ważenie liczy się do wyników.</summary>
+public enum StanPomiaru { Przyjety, DoSprawdzenia, Odrzucony }
+
 /// <summary>Jeden pomiar wagi. Czas lokalny telefonu.</summary>
 public class Pomiar
 {
@@ -13,4 +16,6 @@ public class Pomiar
     public string? Dodatkowe { get; set; }
     /// <summary>"CSV", "HC" (Health Connect) lub "CSV+HC".</summary>
     public string Zrodlo { get; set; } = "";
+    /// <summary>Odrzucone zostają w bazie, żeby synchronizacja nie dodała ich ponownie.</summary>
+    public StanPomiaru Stan { get; set; }
 }

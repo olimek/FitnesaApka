@@ -14,6 +14,23 @@ public static class Dane
         return await db.Pomiary.AsNoTracking().OrderByDescending(p => p.Czas).ToListAsync();
     }
 
+    /// <summary>Ważenia poza wynikami: czekające na decyzję albo odrzucone. Od najnowszego.</summary>
+    public static async Task<List<Pomiar>> PominieteAsync(StanPomiaru stan)
+    {
+        using var db = Miejsca.Baza();
+        return await db.Pomiary.IgnoreQueryFilters().AsNoTracking().Where(p => p.Stan == stan).OrderByDescending(p => p.Czas).ToListAsync();
+    }
+
+    public static async Task RozstrzygnijAsync(Pomiar p, bool przyjmij)
+    {
+        using var db = Miejsca.Baza();
+        await Scalanie.RozstrzygnijAsync(db, p.Id, przyjmij);
+    }
+
+    /// <summary>"72,4 kg, o 8,1 kg mniej niż zwykle (80,5 kg)".</summary>
+    public static string Opisz(double wartosc, Odchylenie o, string jednostka) =>
+        $"{Zapis.Liczba(wartosc)} {jednostka}, o {Zapis.Liczba(Math.Abs(o.Roznica))} {jednostka} {(o.Roznica < 0 ? "mniej" : "więcej")} niż zwykle ({Zapis.Liczba(o.Typowa)} {jednostka})";
+
     public static async Task<List<Obwod>> ObwodyAsync()
     {
         using var db = Miejsca.Baza();
@@ -61,7 +78,7 @@ public static class Dane
         {
             var (pomiary, zrodlo) = await HealthConnectService.OdczytajAsync();
             using var db = Miejsca.Baza();
-            var (dodane, _) = await Scalanie.ZapiszAsync(db, pomiary);
+            var (dodane, _) = await Scalanie.ZapiszAsync(db, pomiary, sprawdzaj: true);
             StanSynchronizacji.Zapisz(DateTime.Now, zrodlo);
             // Kłopot z krokami nie może ukryć udanego odczytu masy.
             var aktywnosc = "";

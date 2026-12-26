@@ -133,6 +133,6 @@ public class ZdjeciaPage : Strona
             return;
         }
         _po = null; // Po powrocie pokaż najnowsze.
-        await Navigation.PushAsync(new AparatPage(_ujecie, _zdjecia.LastOrDefault()));
+        await Navigation.PushAsync(new AparatPage(_ujecie, _zdjecia));
     }
 }

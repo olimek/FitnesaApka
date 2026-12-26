@@ -61,5 +61,17 @@ public class HistoriaPage : Strona
                 i + 1 < pomiary.Count ? Zapis.Zmiana(p.MasaKg - pomiary[i + 1].MasaKg) : "", $"{Zapis.Liczba(p.MasaKg)} kg"))
             .GroupBy(x => new DateTime(x.Pomiar.Czas.Year, x.Pomiar.Czas.Month, 1))
             .Select(g => new Miesiac(g.Key.ToString("MMMM yyyy", Zapis.Pl), g)).ToList();
+        var odrzucone = await Dane.PominieteAsync(StanPomiaru.Odrzucony);
+        _lista.Header = odrzucone.Count == 0 ? null
+            : new ContentView { Padding = new Thickness(12, 0), Content = Ui.Tekstowy($"Odrzucone ważenia: {odrzucone.Count}", () => PrzywrocAsync(odrzucone)) };
+    }
+
+    async Task PrzywrocAsync(List<Pomiar> odrzucone)
+    {
+        var opcje = odrzucone.Select(p => $"{p.Czas.ToString("d MMM yyyy, HH:mm", Zapis.Pl)}: {Zapis.Liczba(p.MasaKg)} kg").ToArray();
+        int nr = Array.IndexOf(opcje, await DisplayActionSheetAsync("Przywróć ważenie", "Anuluj", null, opcje));
+        if (nr < 0) return;
+        await Dane.RozstrzygnijAsync(odrzucone[nr], przyjmij: true);
+        await OdswiezAsync();
     }
 }

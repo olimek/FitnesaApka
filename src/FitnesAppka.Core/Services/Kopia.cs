@@ -20,7 +20,7 @@ public static class Kopia
         Dictionary<string, double>? ustawienia = null)
     {
         var dane = new Dane(1,
-            await db.Pomiary.AsNoTracking().ToListAsync(),
+            await db.Pomiary.IgnoreQueryFilters().AsNoTracking().ToListAsync(),
             await db.Obwody.AsNoTracking().ToListAsync(),
             await db.Zdjecia.AsNoTracking().ToListAsync(),
             ustawienia,
@@ -58,7 +58,7 @@ public static class Kopia
         }
 
         await using var tx = await db.Database.BeginTransactionAsync();
-        await db.Pomiary.ExecuteDeleteAsync();
+        await db.Pomiary.IgnoreQueryFilters().ExecuteDeleteAsync();
         await db.Obwody.ExecuteDeleteAsync();
         await db.Zdjecia.ExecuteDeleteAsync();
         await db.Notatki.ExecuteDeleteAsync();

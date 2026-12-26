@@ -117,9 +117,11 @@ public class MierzeniePage : Strona
 
     readonly List<Pozycja> _pozycje = new();
     readonly Button _zapisz;
+    readonly List<Obwod> _dotad;
 
     public MierzeniePage(List<Obwod> dotad) : base("Nowe obwody")
     {
+        _dotad = dotad;
         Zadanie();
         var wiersze = new List<View>();
         foreach (var m in Miara.Wszystkie)
@@ -186,6 +188,14 @@ public class MierzeniePage : Strona
         var nowy = new Obwod { Czas = DateTime.Now };
         foreach (var p in _pozycje)
             if (p.Nowa is double v) p.Miara.Zapisz(nowy, v);
+        var dziwne = _pozycje.Where(p => p.Nowa is not null)
+            .Select(p => (p, o: Kontrola.Obwod(p.Miara.Seria(_dotad), new(nowy.Czas, p.Nowa!.Value)))).Where(x => x.o is not null).ToList();
+        if (dziwne.Count > 0 && !await DisplayAlertAsync("Na pewno?",
+            string.Join("\n", dziwne.Select(x => $"{x.p.Miara.Nazwa}: {Dane.Opisz(x.p.Nowa!.Value, x.o!, "cm")}.")), "Zapisz", "Popraw"))
+        {
+            Rozwin(dziwne[0].p);
+            return;
+        }
         using var db = Miejsca.Baza();
         db.Obwody.Add(nowy);
         await db.SaveChangesAsync();

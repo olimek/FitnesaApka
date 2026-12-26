@@ -23,6 +23,8 @@ public class AppDb : DbContext
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<Pomiar>().HasIndex(p => p.Czas);
+        // Zwykłe zapytania widzą tylko przyjęte ważenia. Pozostałe: IgnoreQueryFilters().
+        model.Entity<Pomiar>().HasQueryFilter(p => p.Stan == StanPomiaru.Przyjety);
         model.Entity<Notatka>().HasIndex(n => n.Dzien);
         model.Entity<Aktywnosc>().HasIndex(a => a.Dzien).IsUnique();
     }

@@ -81,6 +81,7 @@ public class MasaPage : Strona
         var obwody = await Dane.ObwodyAsync();
         _tempo.Text = OpisTempa(tempo, stary);
         _wykres.Pokaz(masa, cel, await Dane.NotatkiAsync());
+        if (await Dane.PominieteAsync(StanPomiaru.DoSprawdzenia) is { Count: > 0 } czekajace) _tresc.Add(Pytanie(czekajace, masa));
         _tresc.Add(_wykres);
 
         _tresc.Add(Odstep(28));
@@ -116,6 +117,30 @@ public class MasaPage : Strona
     }
 
     static BoxView Odstep(double h) => new() { HeightRequest = h, Color = Colors.Transparent };
+
+    /// <summary>Ważenie z synchronizacji, które nie pasuje do poprzednich. Do decyzji nie liczy się nigdzie.</summary>
+    View Pytanie(List<Pomiar> czekajace, List<Punkt> masa)
+    {
+        var p = czekajace[0];
+        var opis = Kontrola.Masa(masa, new(p.Czas, p.MasaKg)) is { } o ? Dane.Opisz(p.MasaKg, o, "kg") : $"{Zapis.Liczba(p.MasaKg)} kg";
+        async Task Decyzja(bool moje)
+        {
+            await Dane.RozstrzygnijAsync(p, moje);
+            await RysujAsync();
+        }
+        var przyciski = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star) }, ColumnSpacing = 10, Margin = new Thickness(0, 6, 0, 0) };
+        przyciski.Add(Ui.Drugi("Nie moje", () => Decyzja(false)), 0);
+        przyciski.Add(Ui.Drugi("Moje", () => Decyzja(true)), 1);
+        var s = new VerticalStackLayout
+        {
+            Padding = new Thickness(18, 16), Spacing = 6,
+            Children = { Ui.Tekst("Czy to Twoje ważenie?", 20, Pismo.Mocne), Ui.Tekst($"{Zapis.Data(p.Czas)}, {p.Czas:HH:mm}: {opis}."), przyciski },
+        };
+        if (czekajace.Count > 1) s.Add(Ui.Opis($"Czeka jeszcze: {czekajace.Count - 1}."));
+        var pole = Ui.Pole(s, Paleta.Powierzchnia, 22);
+        pole.Margin = new Thickness(0, 8, 0, 20);
+        return pole;
+    }
 
     View Cel(double teraz, double cel, List<Punkt> masa, Tempo? tempo, bool stary, List<Obwod> obwody)
     {

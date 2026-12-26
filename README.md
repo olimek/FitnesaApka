@@ -12,7 +12,7 @@ C#, .NET 10 MAUI, SQLite (Entity Framework Core).
 | Podsumowanie miesiąca | zmiana masy i obwodów, podział zmiany na tłuszcz i resztę, aktywność, zdjęcia obok siebie, notatki |
 | Kroki, sen i treningi | tygodniowe średnie z Health Connect pod wykresem masy, porównanie tygodni z większą i mniejszą aktywnością |
 | Obwody | 7 obwodów: zmiana, wykres, mierzenie na jednym ekranie; tłuszcz metodą US Navy, talia do wzrostu |
-| Zdjęcia | przód/bok/tył, półprzezroczysty szablon poprzedniego zdjęcia, samowyzwalacz 10 s, suwak przed/po |
+| Zdjęcia | przód/bok/tył, półprzezroczysty szablon wybranego zdjęcia z suwakiem widoczności, samowyzwalacz 10 s, suwak przed/po |
 | Raport PDF | wykresy masy i talii, zmiany, tabela miesięcy, aktywność, notatki; wybór okresu |
 | Ustawienia | cel, wzrost, płeć (do wzoru), przypomnienia, zgody Health Connect i synchronizacja w tle, kopia ZIP, CSV |
 
@@ -28,6 +28,8 @@ Tłuszcz z obwodów: równania gęstości [Hodgdon i Beckett 1984](https://apps.
 Synchronizacja w tle (JobScheduler, co ok. 6 h) wymaga zgody Health Connect na odczyt w tle.
 
 Pomiary w odstępie do 60 s są scalane.
+
+Kontrola pomiaru: wynik porównujemy z medianą do 5 najbliższych dni pomiarowych. Aplikacja pyta przy różnicy ponad 3 kg, 5 cm lub 3 cm (obwody poniżej 50 cm); po przerwie w pomiarach próg rośnie. Ważenie z Health Connect, które odstaje, czeka na decyzję i nie liczy się do wyników.
 
 ## Układ
 
