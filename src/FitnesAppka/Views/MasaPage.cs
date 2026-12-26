@@ -82,6 +82,7 @@ public class MasaPage : Strona
         _tempo.Text = OpisTempa(tempo, stary);
         _wykres.Pokaz(masa, cel, await Dane.NotatkiAsync());
         if (await Dane.PominieteAsync(StanPomiaru.DoSprawdzenia) is { Count: > 0 } czekajace) _tresc.Add(Pytanie(czekajace, masa));
+        else if (Swiezy(masa, teraz.MasaKg, cel) is { } kamien) _tresc.Add(Osiagniecie(kamien));
         _tresc.Add(_wykres);
 
         _tresc.Add(Odstep(28));
@@ -93,6 +94,7 @@ public class MasaPage : Strona
         {
             Ui.Wiersz("Podsumowanie miesiąca", OpisMiesiaca(masa, obwody), null, () => Navigation.PushAsync(new MiesiacPage())),
             Ui.Wiersz("Kroki, sen i treningi", OpisAktywnosci(aktywnosci), null, () => Navigation.PushAsync(new AktywnoscPage())),
+            Ui.Wiersz("Porównaj okresy", "dwa zakresy dat obok siebie", null, () => Navigation.PushAsync(new PorownaniePage())),
         });
         miesiac.Margin = new Thickness(0, 12, 0, 0);
         _tresc.Add(miesiac);
@@ -138,6 +140,39 @@ public class MasaPage : Strona
         };
         if (czekajace.Count > 1) s.Add(Ui.Opis($"Czeka jeszcze: {czekajace.Count - 1}."));
         var pole = Ui.Pole(s, Paleta.Powierzchnia, 22);
+        pole.Margin = new Thickness(0, 8, 0, 20);
+        return pole;
+    }
+
+    const string KluczKamieni = "kamienie_zamkniete";
+
+    static string[] Zamkniete => Preferences.Default.Get(KluczKamieni, "").Split(';', StringSplitOptions.RemoveEmptyEntries);
+
+    static Kamien? Swiezy(List<Punkt> masa, double teraz, double? cel)
+    {
+        Punkt? start = cel is not null && Ustawienia.CelStartKg is double m && Ustawienia.CelOd is DateTime od ? new(od, m) : null;
+        bool wDol = cel is not double c || c <= (start?.Wartosc ?? teraz);
+        return Kamienie.Licz(masa, start, wDol, DateTime.Today).FirstOrDefault(k => !Zamkniete.Contains(k.Id));
+    }
+
+    /// <summary>Kamień milowy. Znika po zamknięciu albo po 14 dniach.</summary>
+    View Osiagniecie(Kamien k)
+    {
+        bool wDol = k.Rodzaj == RodzajKamienia.Rekord ? k.Wartosc < k.Poprzedni.Wartosc : _ostatnia < k.Poprzedni.Wartosc;
+        var (tytul, opis) = k.Rodzaj == RodzajKamienia.Rekord
+            ? ($"{(wDol ? "Najniższa" : "Najwyższa")} masa {(k.CalaHistoria ? "w historii" : "od roku")}",
+               $"{Zapis.Liczba(k.Wartosc)} kg, {Zapis.Data(k.Kiedy)}. Poprzednio {Zapis.Liczba(k.Poprzedni.Wartosc)} kg, {Zapis.Data(k.Poprzedni.Czas)}.")
+            : ($"{k.Wartosc:0} kg {(wDol ? "mniej" : "więcej")}",
+               $"Od {Zapis.Liczba(k.Poprzedni.Wartosc)} kg, {Zapis.Data(k.Poprzedni.Czas)}. Potwierdzone 3 dniami ważenia.");
+        var g = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 8, Padding = new Thickness(18, 12, 8, 12) };
+        g.Add(new VerticalStackLayout { Spacing = 2, VerticalOptions = LayoutOptions.Center, Children = { Ui.Tekst(tytul, 20, Pismo.Mocne), Ui.Tekst(opis, 15) } }, 0);
+        g.Add(Ui.Tekstowy("OK", async () =>
+        {
+            // Wystarczy pamiętać kilka ostatnich: starsze i tak nie są już świeże.
+            Preferences.Default.Set(KluczKamieni, string.Join(';', Zamkniete.Append(k.Id).TakeLast(20)));
+            await RysujAsync();
+        }), 1);
+        var pole = Ui.Pole(g, Paleta.AkcjaTlo, 22);
         pole.Margin = new Thickness(0, 8, 0, 20);
         return pole;
     }
