@@ -24,16 +24,14 @@ public class TluszczPage : StronaSekcji
         w.Pokaz(_seria, null);
         Tresc.Add(w);
 
-        // Skład tylko z dni, w których jest też masa: inaczej mieszalibyśmy różne tygodnie.
-        var sklad = _seria.Select(p => (p.Czas, t: p.Wartosc, m: Sylwetka.MasaWtedy(masa, p.Czas))).Where(x => x.m is not null)
-            .Select(x => (x.Czas, tluszcz: x.m!.Value * x.t / 100, reszta: x.m.Value * (1 - x.t / 100))).ToList();
+        var sklad = Dane.Sklady(await Dane.ObwodyAsync(), masa);
         if (sklad.Count > 0)
         {
             var (a, b) = (sklad[0], sklad[^1]);
             string? Zmiana(double v) => sklad.Count > 1 ? Zapis.ZmianaOd(v, "kg", a.Czas) : null;
             Sekcja("Skład ciała", null,
-                Ui.Wiersz("Tłuszcz", Zmiana(b.tluszcz - a.tluszcz), $"{Zapis.Liczba(b.tluszcz)} kg"),
-                Ui.Wiersz("Reszta: mięśnie, woda, kości", Zmiana(b.reszta - a.reszta), $"{Zapis.Liczba(b.reszta)} kg"));
+                Ui.Wiersz("Tłuszcz", Zmiana(b.Tluszcz - a.Tluszcz), $"{Zapis.Liczba(b.Tluszcz)} kg"),
+                Ui.Wiersz("Reszta: mięśnie, woda, kości", Zmiana(b.Reszta - a.Reszta), $"{Zapis.Liczba(b.Reszta)} kg"));
         }
         else Sekcja("Skład ciała", "Zważ się w ciągu 7 dni od mierzenia, a rozdzielę masę na tłuszcz i resztę.");
         Sekcja("Jak to czytać", $"Szacunek metodą US Navy z talii, szyi i wzrostu, u kobiet także bioder. Typowy błąd to ±{Zapis.Liczba(_blad)} pkt proc. " +

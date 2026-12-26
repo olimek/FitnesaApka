@@ -22,6 +22,10 @@ public static class Dane
 
     public static List<Punkt> Masa(IEnumerable<Pomiar> p) => p.Select(x => new Punkt(x.Czas, x.MasaKg)).OrderBy(x => x.Czas).ToList();
 
+    /// <summary>Podział masy na tłuszcz i resztę. Pusty, gdy brakuje płci, wzrostu lub obwodów.</summary>
+    public static List<Sklad> Sklady(IReadOnlyList<Obwod> obwody, IReadOnlyList<Punkt> masa) =>
+        Ustawienia.Plec is Plec p && Ustawienia.WzrostCm is double w ? Sylwetka.Sklady(obwody, p, w, masa) : new();
+
     /// <summary>Notatki od najnowszej.</summary>
     public static async Task<List<Notatka>> NotatkiAsync()
     {

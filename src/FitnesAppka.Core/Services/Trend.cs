@@ -98,11 +98,17 @@ public static class Trend
         var dni = Dzienne(okres.Where(p => p.Czas >= od));
         if (dni.Count < 3 || (dni[^1].Czas - dni[0].Czas).TotalDays < 14) return null;
 
+        return new(Nachylenie(dni) * 7, dni[0].Czas, dni[^1].Czas, dni.Count);
+    }
+
+    /// <summary>Mediana nachyleń wszystkich par (Theil–Sen), na dzień. Punkty muszą być z różnych dni.</summary>
+    public static double Nachylenie(IReadOnlyList<Punkt> dni)
+    {
         var nachylenia = new List<double>();
         for (int i = 0; i < dni.Count; i++)
             for (int j = i + 1; j < dni.Count; j++)
                 nachylenia.Add((dni[j].Wartosc - dni[i].Wartosc) / (dni[j].Czas - dni[i].Czas).TotalDays);
-        return new(Mediana(nachylenia) * 7, dni[0].Czas, dni[^1].Czas, dni.Count);
+        return Mediana(nachylenia);
     }
 
     /// <summary>Jedna wartość na dzień (mediana), żeby powtórzone ważenie nie liczyło się podwójnie.</summary>

@@ -5,7 +5,10 @@ namespace FitnesAppka.Wyglad;
 /// <summary>Kolor z wersją dla jasnego i ciemnego motywu.</summary>
 public sealed record Kolor(Color Jasny, Color Ciemny)
 {
-    public Color Teraz => Application.Current?.RequestedTheme == AppTheme.Dark ? Ciemny : Jasny;
+    /// <summary>Wydruk jest zawsze jasny, niezależnie od motywu telefonu.</summary>
+    public static bool ZawszeJasny { get; set; }
+
+    public Color Teraz => !ZawszeJasny && Application.Current?.RequestedTheme == AppTheme.Dark ? Ciemny : Jasny;
 }
 
 public static class Paleta

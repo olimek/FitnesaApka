@@ -31,17 +31,32 @@ public static class Sylwetka
     /// <summary>Błąd standardowy metody w punktach procentowych, z tych samych prac.</summary>
     public static double BladNavy(Plec plec) => plec == Plec.Kobieta ? 3.7 : 3.5;
 
-    public static List<Punkt> SeriaTluszczu(IReadOnlyList<Obwod> obwody, Plec plec, double wzrost)
+    /// <summary>Wyniki dla każdego pomiaru talii: tłuszcz [%] i ten sam tłuszcz przy talii większej o 1 cm.</summary>
+    static IEnumerable<(DateTime czas, double t, double tPlusCm)> Wyniki(IReadOnlyList<Obwod> obwody, Plec plec, double wzrost)
     {
         double? Najblizszy(DateTime czas, Func<Obwod, double?> pole, int dni) => obwody
             .Where(o => pole(o) is not null && Math.Abs((o.Czas - czas).TotalDays) <= dni)
             .OrderBy(o => Math.Abs((o.Czas - czas).TotalDays)).Select(pole).FirstOrDefault();
 
-        var wynik = new List<Punkt>();
         foreach (var o in obwody.Where(o => o.Talia is not null).OrderBy(o => o.Czas))
-            if (Najblizszy(o.Czas, x => x.Szyja, SzyjaDni) is double szyja
-                && TluszczNavy(plec, wzrost, o.Talia!.Value, szyja, Najblizszy(o.Czas, x => x.Biodra, BiodraDni)) is double t)
-                wynik.Add(new(o.Czas, t));
+        {
+            if (Najblizszy(o.Czas, x => x.Szyja, SzyjaDni) is not double szyja) continue;
+            var biodra = Najblizszy(o.Czas, x => x.Biodra, BiodraDni);
+            if (TluszczNavy(plec, wzrost, o.Talia!.Value, szyja, biodra) is double t)
+                yield return (o.Czas, t, TluszczNavy(plec, wzrost, o.Talia.Value + 1, szyja, biodra) ?? t);
+        }
+    }
+
+    public static List<Punkt> SeriaTluszczu(IReadOnlyList<Obwod> obwody, Plec plec, double wzrost) =>
+        Wyniki(obwody, plec, wzrost).Select(w => new Punkt(w.czas, w.t)).ToList();
+
+    /// <summary>Skład tylko z dni, w których jest też masa: inaczej mieszalibyśmy różne tygodnie.</summary>
+    public static List<Sklad> Sklady(IReadOnlyList<Obwod> obwody, Plec plec, double wzrost, IReadOnlyList<Punkt> masa)
+    {
+        var wynik = new List<Sklad>();
+        foreach (var (czas, t, tPlus) in Wyniki(obwody, plec, wzrost))
+            if (MasaWtedy(masa, czas) is double m)
+                wynik.Add(new(czas, m * t / 100, m * (1 - t / 100), m * (tPlus - t) / 100));
         return wynik;
     }
 

@@ -78,15 +78,15 @@ public class MasaPage : Strona
         bool stary = (DateTime.Today - teraz.Czas.Date).TotalDays > StaryPomiarDni;
         var cel = Ustawienia.CelKg;
 
+        var obwody = await Dane.ObwodyAsync();
         _tempo.Text = OpisTempa(tempo, stary);
         _wykres.Pokaz(masa, cel, await Dane.NotatkiAsync());
         _tresc.Add(_wykres);
 
         _tresc.Add(Odstep(28));
-        _tresc.Add(cel is double c ? Cel(teraz.MasaKg, c, masa, tempo, stary)
+        _tresc.Add(cel is double c ? Cel(teraz.MasaKg, c, masa, tempo, stary, obwody)
             : Ui.Lista(new[] { Ui.Wiersz("Ustaw cel", "Zobaczysz, ile zostało i kiedy tam dojdziesz", null, CelAsync) }));
 
-        var obwody = await Dane.ObwodyAsync();
         var aktywnosci = await Dane.AktywnosciAsync();
         var miesiac = Ui.Lista(new[]
         {
@@ -117,7 +117,7 @@ public class MasaPage : Strona
 
     static BoxView Odstep(double h) => new() { HeightRequest = h, Color = Colors.Transparent };
 
-    View Cel(double teraz, double cel, List<Punkt> masa, Tempo? tempo, bool stary)
+    View Cel(double teraz, double cel, List<Punkt> masa, Tempo? tempo, bool stary, List<Obwod> obwody)
     {
         double zostalo = Math.Abs(teraz - cel);
         var gora = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
@@ -125,7 +125,13 @@ public class MasaPage : Strona
         gora.Add(Ui.Opis($"cel {Zapis.Liczba(cel)}", 15), 1);
         var s = new VerticalStackLayout { Padding = new Thickness(18, 16), Spacing = 10, Children = { gora, new TasmaCelu(teraz, cel, masa.Min(p => p.Wartosc), masa.Max(p => p.Wartosc)) } };
         if (OpisEtapu(teraz, cel, masa) is string etap) s.Add(Ui.Tekst(etap, 16, Pismo.Srednie));
-        if (OpisCelu(teraz, cel, tempo, stary, masa) is string opis) s.Add(Ui.Opis(opis, 15));
+        // Tuż przy celu stała masa to sukces, a nie zastój.
+        if (!stary && zostalo >= 1 && Zastoj.Licz(masa) is { } zastoj)
+        {
+            s.Add(Ui.Tekst($"Zastój od {Zapis.Data(zastoj.Od)} ({zastoj.Dni} dni)", 16, Pismo.Srednie));
+            s.Add(Ui.Opis("Trend zmienił się w tym czasie o mniej niż 0,5 kg." + OpisTalii(zastoj, obwody, chudnie: cel < teraz), 15));
+        }
+        else if (OpisCelu(teraz, cel, tempo, stary, masa) is string opis) s.Add(Ui.Opis(opis, 15));
         var pole = Ui.Pole(s, Paleta.Powierzchnia, 22);
         SemanticProperties.SetDescription(pole, $"{Zapis.Liczba(zostalo)} kg do celu {Zapis.Liczba(cel)} kg. Dotknij, aby zmienić cel.");
         Ui.Dotyk(pole, CelAsync);
@@ -159,6 +165,19 @@ public class MasaPage : Strona
         var odCelu = masa.Where(p => p.Czas >= od).Select(p => p.Wartosc).Append(start);
         if (Etapy.Licz(start, cel, krok, cel < start ? odCelu.Min() : odCelu.Max()) is not { Nastepny: double n } e) return null;
         return $"Etap {e.Osiagniete + 1} z {e.Progi.Count}: jeszcze {Zapis.Liczba(Math.Abs(teraz - n))} kg do {Zapis.Liczba(n)}";
+    }
+
+    /// <summary>Taśma rozstrzyga, czy stała masa oznacza brak postępu.</summary>
+    static string OpisTalii(Zastoj z, List<Obwod> obwody, bool chudnie)
+    {
+        if (!chudnie) return "";
+        return z.ZmianaTalii(Miara.Wszystkie[0].Seria(obwody)) switch
+        {
+            null => " Zmierz talię: pokaże, czy mimo to ubywa tłuszczu.",
+            <= -1 and var t => $" Talia {Zapis.Zmiana(t)} cm, więc tłuszczu mogło ubyć mimo stałej masy.",
+            >= 1 and var t => $" Talia {Zapis.Zmiana(t)} cm.",
+            _ => " Talia też bez wyraźnej zmiany.",
+        };
     }
 
     static string OpisTempa(Tempo? t, bool stary)

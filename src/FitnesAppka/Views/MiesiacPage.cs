@@ -38,6 +38,8 @@ public class MiesiacPage : StronaSekcji
         Tresc.Add(Ui.Opis(zmiana is null ? "Za mało ważeń, aby policzyć zmianę masy."
             : $"{Zapis.Liczba(zmiana.Od.Wartosc)} kg {Zapis.Data(zmiana.Od.Czas)}, {Zapis.Liczba(zmiana.Do.Wartosc)} kg {Zapis.Data(zmiana.Do.Czas)}", 16));
 
+        Jakosc(zmiana, ZmianaSkladu.Licz(Dane.Sklady(obwody, masa), _miesiac));
+
         var wiersze = Miara.Wszystkie.Select(m => (m, z: ZmianaMiesiaca.Licz(m.Seria(obwody), _miesiac, WsteczObwody))).Where(x => x.z is not null)
             .Select(x => (View)Ui.Wiersz(x.m.Nazwa, $"{Zapis.Liczba(x.z!.Od.Wartosc)} cm {Zapis.Data(x.z.Od.Czas)}, {Zapis.Liczba(x.z.Do.Wartosc)} cm {Zapis.Data(x.z.Do.Czas)}", $"{Zapis.Zmiana(x.z.Zmiana)} cm")).ToArray();
         Sekcja("Obwody", wiersze.Length == 0 ? "Zmierz się w tym i w poprzednim miesiącu, a zobaczysz różnicę." : null, wiersze);
@@ -48,7 +50,41 @@ public class MiesiacPage : StronaSekcji
         Sekcja("Notatki", null, notatki.Where(n => W(n.Dzien)).Reverse().Select(n => (View)Notatki.Wiersz(n, Navigation))
             .Append(Ui.Wiersz("Dodaj notatkę", "np. urlop, choroba, zmiana diety", null,
                 () => Navigation.PushAsync(new NotatkaPage(new Notatka { Dzien = W(DateTime.Today) ? DateTime.Today : od })))).ToArray());
+
+        var raport = Ui.Drugi("Raport PDF", () => Navigation.PushAsync(new RaportPage()));
+        raport.Margin = new Thickness(0, 28, 0, 0);
+        Tresc.Add(raport);
     }
+
+    void Jakosc(ZmianaMiesiaca? masa, ZmianaSkladu? z)
+    {
+        const string Tytul = "Tłuszcz czy mięśnie";
+        if (z is null)
+        {
+            if (masa is null) return;
+            Sekcja(Tytul, Ustawienia.Plec is null || Ustawienia.WzrostCm is null
+                ? "Podaj płeć i wzrost w Ustawieniach oraz zmierz talię i szyję, a powiem, z czego wynika zmiana masy."
+                : "Potrzebne są obwody talii i szyi oraz ważenie w ciągu 7 dni od mierzenia, w tym i w poprzednim miesiącu.");
+            return;
+        }
+        Sekcja(Tytul, OpisJakosci(z),
+            Ui.Wiersz("Tłuszcz", $"{Zapis.Data(z.Od.Czas)} – {Zapis.Data(z.Do.Czas)}", $"{Zapis.Zmiana(z.Tluszcz)} kg"),
+            Ui.Wiersz("Reszta: mięśnie, woda, kości", null, $"{Zapis.Zmiana(z.Reszta)} kg"));
+        var blad = Ui.Opis($"Taśma przyłożona o 1 cm inaczej zmienia wynik o ok. {Zapis.Liczba(z.Blad)} kg.", 13);
+        blad.Margin = new Thickness(0, 10, 0, 0);
+        Tresc.Add(blad);
+    }
+
+    public static string OpisJakosci(ZmianaSkladu z) => z.Ocena switch
+    {
+        Services.Jakosc.WGranicachBledu => "Zmiana jest mniejsza niż dokładność taśmy.",
+        Services.Jakosc.TluszczUbylResztaZostala => "Ubył tłuszcz, reszta się utrzymała.",
+        Services.Jakosc.UbyloObu => $"Ok. {z.UdzialTluszczu:0}% ubytku to tłuszcz.",
+        Services.Jakosc.UbylaReszta => "Ubyło reszty, a nie tłuszczu. To może być woda albo mięśnie.",
+        Services.Jakosc.TluszczUbylResztaPrzybyla => "Ubyło tłuszczu, przybyło reszty.",
+        Services.Jakosc.PrzybyloTluszczu => "Przybyło tłuszczu.",
+        _ => "Przybyło reszty, a nie tłuszczu.",
+    };
 
     View Wybor(DateTime najstarszy)
     {

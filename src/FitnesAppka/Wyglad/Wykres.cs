@@ -12,6 +12,8 @@ public class Wykres : GraphicsView, IDrawable
     double? _cel;
     int _wybrany = -1;
     List<Notatka> _notatki = new();
+    /// <summary>Z ostatniego rysowania: na wydruku kontrolka nie ma własnej szerokości.</summary>
+    float _szerokosc;
 
     const float Lewy = 40, Prawy = 14, Dol = 28;
     /// <summary>Nad wykresem jest miejsce na znaczniki notatek, jeśli jakieś są.</summary>
@@ -46,12 +48,15 @@ public class Wykres : GraphicsView, IDrawable
         Invalidate();
     }
 
+    /// <summary>Bez zaznaczonego punktu, na wydruk.</summary>
+    public void BezWyboru() => _wybrany = -1;
+
     public bool MaTrend => _linie.Count > 0;
     public int Przerwy => Math.Max(0, Trend.Okresy(_punkty).Count - 1);
 
-    float X(DateTime t) => Lewy + (float)((t - _od).TotalDays / Math.Max(1, (_do - _od).TotalDays)) * ((float)Width - Lewy - Prawy);
+    float X(DateTime t) => Lewy + (float)((t - _od).TotalDays / Math.Max(1, (_do - _od).TotalDays)) * (_szerokosc - Lewy - Prawy);
 
-    float XNotatki(Notatka n) => Math.Clamp(X(n.Dzien.Date.AddHours(12)), Lewy, (float)Width - Prawy);
+    float XNotatki(Notatka n) => Math.Clamp(X(n.Dzien.Date.AddHours(12)), Lewy, _szerokosc - Prawy);
 
     void Wskaz(PointF palec)
     {
@@ -71,6 +76,7 @@ public class Wykres : GraphicsView, IDrawable
 
     public void Draw(ICanvas c, RectF r)
     {
+        _szerokosc = r.Width;
         if (_punkty.Count == 0) return;
         var wartosci = _punkty.Select(p => p.Wartosc).Concat(_linie.SelectMany(l => l.Select(p => p.Wartosc))).ToList();
         double min = wartosci.Min(), max = wartosci.Max();
