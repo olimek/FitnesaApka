@@ -56,6 +56,12 @@ public static class Dane
         return await db.Aktywnosci.AsNoTracking().OrderBy(a => a.Dzien).ToListAsync();
     }
 
+    public static async Task<List<DzienDiety>> DietaAsync()
+    {
+        using var db = Miejsca.Baza();
+        return await db.Dieta.AsNoTracking().OrderBy(d => d.Dzien).ToListAsync();
+    }
+
     public static bool MoznaCicho => HealthConnectService.Dostepny() && HealthConnectService.Nadana(ZgodyZdrowia.Masa);
 
     static readonly SemaphoreSlim Jedna = new(1, 1);

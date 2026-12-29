@@ -46,6 +46,38 @@ namespace FitnesAppka.Data.Migracje
                     b.ToTable("Aktywnosci");
                 });
 
+            modelBuilder.Entity("FitnesAppka.Models.DzienDiety", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double?>("Bialko")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("Blonnik")
+                        .HasColumnType("REAL");
+
+                    b.Property<DateTime>("Dzien")
+                        .HasColumnType("TEXT");
+
+                    b.Property<double?>("Kcal")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("Tluszcz")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("Weglowodany")
+                        .HasColumnType("REAL");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Dzien")
+                        .IsUnique();
+
+                    b.ToTable("Dieta");
+                });
+
             modelBuilder.Entity("FitnesAppka.Models.Notatka", b =>
                 {
                     b.Property<int>("Id")

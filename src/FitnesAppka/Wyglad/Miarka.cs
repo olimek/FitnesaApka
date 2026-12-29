@@ -109,14 +109,14 @@ public class Miarka : ContentView
 
     void Pokaz()
     {
-        Ui.UstawWielka(_liczba, Zapis.Liczba(_wartosc), _jednostka);
+        Ui.UstawWielka(_liczba, Zapis.Liczba(_wartosc, _krok < 1 ? 1 : 0), _jednostka);
         _widok.Invalidate();
     }
 
     async Task WpiszAsync()
     {
         var t = await Shell.Current.DisplayPromptAsync("Wpisz wartość", $"Od {_min:0} do {_max:0} {_jednostka}", "Ustaw", "Anuluj",
-            keyboard: Keyboard.Numeric, initialValue: Zapis.Liczba(_wartosc));
+            keyboard: Keyboard.Numeric, initialValue: Zapis.Liczba(_wartosc, _krok < 1 ? 1 : 0));
         if (t is null) return;
         Ustaw(Liczby.Czytaj(t, _min, _max, _jednostka));
     }

@@ -15,6 +15,7 @@ public class AppDb : DbContext
     public DbSet<Obwod> Obwody => Set<Obwod>();
     public DbSet<Zdjecie> Zdjecia => Set<Zdjecie>();
     public DbSet<Notatka> Notatki => Set<Notatka>();
+    public DbSet<DzienDiety> Dieta => Set<DzienDiety>();
     public DbSet<Aktywnosc> Aktywnosci => Set<Aktywnosc>();
 
     protected override void OnConfiguring(DbContextOptionsBuilder options) =>
@@ -27,6 +28,7 @@ public class AppDb : DbContext
         model.Entity<Pomiar>().HasQueryFilter(p => p.Stan == StanPomiaru.Przyjety);
         model.Entity<Notatka>().HasIndex(n => n.Dzien);
         model.Entity<Aktywnosc>().HasIndex(a => a.Dzien).IsUnique();
+        model.Entity<DzienDiety>().HasIndex(d => d.Dzien).IsUnique();
     }
 }
 

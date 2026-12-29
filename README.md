@@ -11,6 +11,8 @@ C#, .NET 10 MAUI, SQLite (Entity Framework Core).
 | Masa | ostatnia masa, wykres z trendem i notatkami, tempo na tydzień, cel z etapami i prognozą, ostatnie ważenia; pociągnięcie w dół synchronizuje Health Connect |
 | Podsumowanie miesiąca | zmiana masy i obwodów, podział zmiany na tłuszcz i resztę, aktywność, zdjęcia obok siebie, notatki |
 | Kroki, sen i treningi | tygodniowe średnie z Health Connect pod wykresem masy, porównanie tygodni z większą i mniejszą aktywnością |
+| Dieta | kalorie i makroskładniki wpisywane raz dziennie, plan, zestawienie z masą |
+| Raport dla dietetyczki | PDF z 7, 28 lub 91 dni: średnie obok poprzedniego okresu, wykresy, tabela dni lub tygodni |
 | Porównaj okresy | średnia masa, tempo, talia, kroki, sen i treningi w dwóch dowolnych zakresach dat |
 | Obwody | 7 obwodów: zmiana, wykres, mierzenie na jednym ekranie; tłuszcz metodą US Navy, talia do wzrostu |
 | Zdjęcia | przód/bok/tył, półprzezroczysty szablon wybranego zdjęcia z suwakiem widoczności, samowyzwalacz 10 s, suwak przed/po |
@@ -29,6 +31,8 @@ Tłuszcz z obwodów: równania gęstości [Hodgdon i Beckett 1984](https://apps.
 Synchronizacja w tle (JobScheduler, co ok. 6 h) wymaga zgody Health Connect na odczyt w tle.
 
 Pomiary w odstępie do 60 s są scalane.
+
+Dieta: dni bez wpisu są pomijane. Zapotrzebowanie = średnie kalorie − tempo masy × 7700 kcal/kg ÷ 7, tylko dla co najmniej 28 dni z wpisami w 70% dni.
 
 Kamienie milowe: najniższa masa od roku (gdy poprzedni rekord ma co najmniej 30 dni) i każde 5 kg od startu celu, potwierdzone medianą 3 dni ważenia. Przy celu powyżej masy startowej odwrotnie.
 

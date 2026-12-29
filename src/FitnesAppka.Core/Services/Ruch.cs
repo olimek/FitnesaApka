@@ -67,9 +67,12 @@ public static class Ruch
 
     /// <param name="brakToZero">Dla treningów: dzień bez wpisu to dzień bez treningu, ale dopiero od pierwszego wpisu.</param>
     public static List<Tydzien> Tygodnie(IReadOnlyList<Aktywnosc> dni, Func<Aktywnosc, double?> pole, IEnumerable<Punkt> masa,
-        DateTime od, DateTime dzis, bool brakToZero = false)
+        DateTime od, DateTime dzis, bool brakToZero = false) =>
+        Tygodnie(dni.Where(d => pole(d) is not null).ToDictionary(d => d.Dzien.Date, d => pole(d)!.Value), masa, od, dzis, brakToZero);
+
+    /// <param name="wartosci">Dzień i jego wartość.</param>
+    public static List<Tydzien> Tygodnie(IReadOnlyDictionary<DateTime, double> wartosci, IEnumerable<Punkt> masa, DateTime od, DateTime dzis, bool brakToZero = false)
     {
-        var wartosci = dni.Where(d => pole(d) is not null).ToDictionary(d => d.Dzien.Date, d => pole(d)!.Value);
         var pierwszy = wartosci.Count > 0 ? wartosci.Keys.Min() : DateTime.MaxValue;
         var linie = Trend.Okresy(masa).Select(o => Trend.Linia(o)).Where(l => l.Count > 1).ToList();
         double? MasaW(List<Punkt> linia, DateTime t) =>

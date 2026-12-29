@@ -29,7 +29,7 @@ public record Miara(string Nazwa, string Gdzie, double Start, Func<Obwod, double
 /// <summary>Ustawienia użytkownika. Trafiają do kopii zapasowej.</summary>
 public static class Ustawienia
 {
-    static readonly string[] Klucze = { "cel_kg", "wzrost_cm", "plec", "etap_kg", "cel_start_kg", "cel_od" };
+    static readonly string[] Klucze = { "cel_kg", "wzrost_cm", "plec", "etap_kg", "cel_start_kg", "cel_od", "plan_kcal" };
 
     static double? Czytaj(string k) => Preferences.Default.Get(k, 0.0) is > 0 and var v ? v : null;
 
@@ -58,6 +58,9 @@ public static class Ustawienia
         Zapisz("cel_kg", cel);
         Zapisz("etap_kg", cel is null ? null : etap);
     }
+
+    /// <summary>Kaloryczność zalecona na dobę.</summary>
+    public static double? PlanKcal { get => Czytaj("plan_kcal"); set => Zapisz("plan_kcal", value); }
 
     public static double? WzrostCm { get => Czytaj("wzrost_cm"); set => Zapisz("wzrost_cm", value); }
 

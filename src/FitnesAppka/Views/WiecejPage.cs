@@ -39,6 +39,7 @@ public class WiecejPage : StronaSekcji
             }));
         Sekcja("Kopia i pliki", null,
             Ui.Wiersz("Raport PDF", "wykresy i tabele dla lekarza lub trenera", null, () => Navigation.PushAsync(new RaportPage())),
+            Ui.Wiersz("Raport dla dietetyczki", "dieta i masa: tydzień, miesiąc, 3 miesiące", null, () => Navigation.PushAsync(new RaportDietyPage())),
             Ui.Wiersz("Utwórz kopię", "plik ZIP ze wszystkimi danymi i zdjęciami", null, KopiaAsync),
             Ui.Wiersz("Odtwórz z kopii", "zastępuje obecne dane", null, OdtworzAsync),
             Ui.Wiersz("Importuj CSV", "historia wyeksportowana z Renpho Health", null, async () =>

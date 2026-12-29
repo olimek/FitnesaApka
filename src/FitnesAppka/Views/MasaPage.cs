@@ -94,6 +94,7 @@ public class MasaPage : Strona
         {
             Ui.Wiersz("Podsumowanie miesiąca", OpisMiesiaca(masa, obwody), null, () => Navigation.PushAsync(new MiesiacPage())),
             Ui.Wiersz("Kroki, sen i treningi", OpisAktywnosci(aktywnosci), null, () => Navigation.PushAsync(new AktywnoscPage())),
+            Ui.Wiersz("Dieta", OpisDiety(await Dane.DietaAsync()), null, () => Navigation.PushAsync(new DietaPage())),
             Ui.Wiersz("Porównaj okresy", "dwa zakresy dat obok siebie", null, () => Navigation.PushAsync(new PorownaniePage())),
         });
         miesiac.Margin = new Thickness(0, 12, 0, 0);
@@ -208,6 +209,10 @@ public class MasaPage : Strona
         if (ZmianaMiesiaca.Licz(Miara.Wszystkie[0].Seria(obwody), m, MiesiacPage.WsteczObwody) is { } t) czesci.Add($"talia {Zapis.Zmiana(t.Zmiana)} cm");
         return $"{m.ToString("MMMM", Zapis.Pl)}: " + (czesci.Count > 0 ? string.Join(", ", czesci) : "za mało pomiarów");
     }
+
+    static string OpisDiety(List<DzienDiety> dieta) =>
+        Dieta.Licz(dieta, DateTime.Today.AddDays(-7), DateTime.Today.AddDays(-1), DateTime.Today, null) is { Kcal: double k, Dni: var dni }
+            ? $"średnio {Zapis.Kcal(k)} kcal, {dni} z 7 dni" : "kalorie i raport dla dietetyczki";
 
     static string OpisAktywnosci(List<Aktywnosc> dni)
     {

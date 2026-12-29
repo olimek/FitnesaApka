@@ -65,6 +65,9 @@ public static class Zapis
     /// <summary>8 400 z twardą spacją, zaokrąglone do setek.</summary>
     public static string Tysiace(double v) => (Math.Round(v / 100) * 100).ToString("#,0", Pl).Replace(' ', '\u00A0');
 
+    /// <summary>2 130 z twardą spacją, zaokrąglone do dziesiątek.</summary>
+    public static string Kcal(double v) => (Math.Round(v / 10) * 10).ToString("#,0", Pl).Replace(' ', '\u00A0');
+
     /// <summary>"7 h 10 min"</summary>
     public static string Czas(double minuty)
     {
